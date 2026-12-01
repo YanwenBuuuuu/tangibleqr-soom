@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TangibleQR Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ECECEA;--panel:#F7F7F5;--ink:#151515;--muted:#6B6B66;--line:#D6D6D1;
+  --accent:#2E47D9;--accent-soft:#E3E7FB;--stage:#1A1A19;
+  --warn:#A86A00;--bad:#B3261E;--good:#2E7D4F;
+  --font-display:"Unbounded","Instrument Sans",system-ui,sans-serif;
+  --font-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#121212;--panel:#1B1B1B;--ink:#EDEDEA;--muted:#9A9A94;--line:#2E2E2C;--accent:#8DA0FF;--accent-soft:#232A4D;--stage:#0A0A0A;--warn:#E0A54A;--bad:#F08A80;--good:#7BC79A;color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#121212;--panel:#1B1B1B;--ink:#EDEDEA;--muted:#9A9A94;--line:#2E2E2C;--accent:#8DA0FF;--accent-soft:#232A4D;--stage:#0A0A0A;--warn:#E0A54A;--bad:#F08A80;--good:#7BC79A;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body);min-height:100vh}
+header{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font:500 17px/1.2 var(--font-display);margin:0}
+header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.wrap{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.viewer{position:relative;background:var(--stage);border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:70vh;width:100%}
+.viewer video,.viewer img,.viewer canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.viewer .hint{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;color:#EDEDEA;font-size:13px;background:linear-gradient(transparent,rgba(0,0,0,.65));text-align:center}
+.viewer .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#9A9A94;padding:24px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font:500 14px var(--font-body);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:9px 14px;cursor:pointer;position:relative;overflow:hidden}
+.btn:hover{border-color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#0D0F1F}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.primary{color:#0D0F1F}}
+.btn.small{padding:4px 9px;font-size:12px}
+.btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+button:focus-visible,.btn:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.status{font-size:13px;color:var(--muted);min-height:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.panel h2{font:600 11px var(--font-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0}
+.title{font:500 18px/1.3 var(--font-display);margin:0}
+.mode{font-size:14px}
+.people{display:flex;flex-direction:column;gap:8px}
+.person{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.person.absent{opacity:.55}
+.person .n{font-weight:500}
+.person .m{font:12px var(--font-mono);color:var(--muted)}
+.person audio{grid-column:1/-1;width:100%;height:36px}
+.badge{font:11px var(--font-mono);padding:2px 8px;border-radius:99px;white-space:nowrap}
+.badge.here{background:var(--accent-soft);color:var(--accent)}
+.badge.away{border:1px solid var(--line);color:var(--muted)}
+.order{font:12px var(--font-mono);color:var(--muted);width:22px;text-align:center}
+.note{font-size:12px;color:var(--muted);margin:0}
+.warn{font-size:13px;color:var(--warn);margin:0}
+.err{font-size:13px;color:var(--bad);margin:0}
+.ok{font-size:13px;color:var(--good);margin:0}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.dbg{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.dbg canvas{width:200px;height:auto;border-radius:6px;background:#000}
+.mono{font:12px var(--font-mono);color:var(--muted);white-space:pre-wrap;margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>TangibleQR Scanner</h1>
+  <p>Scan one memory card, or a stack of cards, to bring back the event and the voices of the people who are here.</p>
+</header>
+<div class="wrap">
+  <div class="viewer" id="viewer">
+    <video id="video" playsinline muted hidden></video>
+    <img id="photo" alt="Scanned photo" hidden>
+    <canvas id="overlay"></canvas>
+    <div class="empty" id="viewerEmpty">Place the card on a dark surface, then start the camera or take a photo.</div>
+    <div class="hint" id="hint" hidden>Fit the whole card in view. Dark surface underneath.</div>
+  </div>
+  <div class="row">
+    <button class="btn primary" id="camBtn">Start camera</button>
+    <span class="btn">Scan a photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Scan a photo"></span>
+    <button class="btn" id="againBtn" hidden>Scan again</button>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <section class="panel" id="result" hidden aria-live="polite"></section>
+
+  <section class="panel">
+    <h2>Archive</h2>
+    <p class="note" id="archInfo">Loading the archive.</p>
+    <div class="row">
+      <span class="btn small">Import archive JSON<input type="file" id="archIn" accept=".json,application/json" aria-label="Import archive JSON"></span>
+      <button class="btn small" id="archClear">Remove imported entries</button>
+    </div>
+    <p class="err" id="archErr"></p>
+    <p class="note">Cards are matched against the archive by redrawing each saved event with the generator and comparing shapes. Export the archive from the generator's Archive tab and import it here, or open this page from the same site as the generator.</p>
+  </section>
+
+  <details class="panel" id="dbgBox">
+    <summary>Scan details</summary>
+    <div class="dbg"><canvas id="dbgRect" width="240" height="240" aria-label="Straightened card"></canvas><pre class="mono" id="dbgText"></pre></div>
+  </details>
+</div>
+
+<script>
+"use strict";
+/* ======== BEGIN CORE: copied verbatim from "TangibleQR Generator.html" (style, geometry, raster, scenes). Rebuild with tools/build-scanner.js ======== */
+/*@@CORE@@*/
+/* ======== END CORE ======== */
+
+/* ============================== scanner ============================== */
+const $=id=>document.getElementById(id);
+const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
+const ARCH_SCAN_KEY="tqr-scanner-archive";
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+/* ---------- image helpers ---------- */
+function grayOf(data,n){const g=new Float32Array(n);for(let i=0,j=0;i<n;i++,j+=4)g[i]=(0.299*data[j]+0.587*data[j+1]+0.114*data[j+2])/255;return g}
+function otsu(vals,mask){const hist=new Float64Array(256);let n=0;
+  for(let i=0;i<vals.length;i++){if(mask&&!mask[i])continue;let b=vals[i]*255|0;b=b<0?0:b>255?255:b;hist[b]++;n++}
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=-1,t=128;
+  for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;t=i}}
+  return (t+0.5)/255}
+function downsample(g,w,h,f){if(f===1)return {g,w,h};const W=Math.floor(w/f),H=Math.floor(h/f),o=new Float32Array(W*H),k=f*f;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0;for(let j=0;j<f;j++){const r=(y*f+j)*w+x*f;for(let i=0;i<f;i++)s+=g[r+i]}o[y*W+x]=s/k}return {g:o,w:W,h:H}}
+
+/* ---------- card detection: bright paper on a darker surface ---------- */
+function detectCard(g,w,h){
+  const t=otsu(g);const bin=new Uint8Array(w*h);for(let i=0;i<w*h;i++)bin[i]=g[i]>t?1:0;
+  const lab=new Int32Array(w*h),stack=new Int32Array(w*h);let cur=0,best=null;const comps=[];
+  for(let s=0;s<w*h;s++){if(!bin[s]||lab[s])continue;cur++;let sp=0,size=0,touch=0,sx=0,sy=0;stack[sp++]=s;lab[s]=cur;
+    while(sp){const p=stack[--sp];size++;const x=p%w,y=(p/w)|0;sx+=x;sy+=y;if(x===0||y===0||x===w-1||y===h-1)touch++;
+      if(x>0&&bin[p-1]&&!lab[p-1]){lab[p-1]=cur;stack[sp++]=p-1}
+      if(x<w-1&&bin[p+1]&&!lab[p+1]){lab[p+1]=cur;stack[sp++]=p+1}
+      if(y>0&&bin[p-w]&&!lab[p-w]){lab[p-w]=cur;stack[sp++]=p-w}
+      if(y<h-1&&bin[p+w]&&!lab[p+w]){lab[p+w]=cur;stack[sp++]=p+w}}
+    const score=size*(touch>0.08*(w+h)?0.1:1);const c={label:cur,size,touch,score,cx:sx/size,cy:sy/size};comps.push(c);if(!best||score>best.score)best=c}
+  if(!best||best.size<0.008*w*h)return {fail:"No card found. Put the card on a dark surface and fit it in view."};
+  if(best.touch>0.08*(w+h))return {fail:"Move back so the whole card is in view, and use a dark surface. A light surface blends into the card."};
+  /* the pattern can reach close to the card edge and cut the paper into pieces: gather the pieces that sit around the main one */
+  const edgePts=sel=>{const pts=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x,L=lab[p];if(!L||!sel.has(L))continue;
+    if(x===0||y===0||x===w-1||y===h-1||lab[p-1]!==L||lab[p+1]!==L||lab[p-w]!==L||lab[p+w]!==L)pts.push([x+0.5,y+0.5])}return pts};
+  const mainHull=convexHull(edgePts(new Set([best.label])));if(mainHull.length<3)return {fail:"No card found."};
+  const mcx=mainHull.reduce((s,p)=>s+p[0],0)/mainHull.length,mcy=mainHull.reduce((s,p)=>s+p[1],0)/mainHull.length;
+  const grown=mainHull.map(p=>[mcx+(p[0]-mcx)*1.45,mcy+(p[1]-mcy)*1.45]);
+  const sel=new Set([best.label]);let size=best.size;
+  for(const c of comps){if(c===best||c.size<0.0015*w*h||c.touch>0)continue;if(inPoly(grown,c.cx,c.cy)){sel.add(c.label);size+=c.size}}
+  const pts=edgePts(sel);const hull=convexHull(pts);if(hull.length<4)return {fail:"No card found."};
+  let quad=simplifyHull(hull,4);quad=refineQuad(quad,pts);
+  const area=Math.abs(polyArea(quad));if(!(area>0.01*w*h))return {fail:"No card found."};
+  const fill=size/area;if(fill<0.2)return {fail:"That doesn't look like a card. Fit the whole card in view."};
+  return {quad,threshold:t,size};
+}
+function inPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function convexHull(P){const p=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[],up=[];for(const q of p){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}
+  for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
+  lo.pop();up.pop();return lo.concat(up)}
+function polyArea(P){let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[1]-q[0]*p[1]}return a/2}
+function simplifyHull(H,k){const P=H.slice();const tri=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
+  while(P.length>k){let mi=0,mv=1e18;for(let i=0;i<P.length;i++){const v=tri(P[(i-1+P.length)%P.length],P[i],P[(i+1)%P.length]);if(v<mv){mv=v;mi=i}}P.splice(mi,1)}return P}
+function refineQuad(Q,pts){const lines=[];
+  for(let i=0;i<4;i++){const a=Q[i],b=Q[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<1){lines.push(null);continue}
+    const ux=dx/L,uy=dy/L,tol=Math.max(2.5,0.04*L);
+    /* outward normal points away from the quad's centre; keep only the outermost point in each slice along the edge */
+    const qc=[(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4];let nx=uy,ny=-ux;if((a[0]-qc[0])*nx+(a[1]-qc[1])*ny<0){nx=-nx;ny=-ny}
+    const NB=48,bins=new Array(NB).fill(null);
+    for(const p of pts){const rx=p[0]-a[0],ry=p[1]-a[1],t=(rx*ux+ry*uy)/L,d=rx*nx+ry*ny;if(t<=0.12||t>=0.88||Math.abs(d)>tol)continue;const bi=Math.min(NB-1,Math.floor(t*NB));if(!bins[bi]||d>bins[bi].d)bins[bi]={p,d}}
+    const sel=bins.filter(Boolean).map(b=>b.p);let sx=0,sy=0;const n=sel.length;for(const p of sel){sx+=p[0];sy+=p[1]}
+    if(n<6){lines.push(null);continue}
+    const mx=sx/n,my=sy/n;let xx=0,xy=0,yy=0;for(const p of sel){const X=p[0]-mx,Y=p[1]-my;xx+=X*X;xy+=X*Y;yy+=Y*Y}
+    const ang=0.5*Math.atan2(2*xy,xx-yy);lines.push({mx,my,ux:Math.cos(ang),uy:Math.sin(ang)})}
+  const out=[];
+  for(let i=0;i<4;i++){const A=lines[(i+3)%4],B=lines[i];if(!A||!B){out.push(Q[i]);continue}
+    const det=A.ux*(-B.uy)-A.uy*(-B.ux);if(Math.abs(det)<1e-6){out.push(Q[i]);continue}
+    const rx=B.mx-A.mx,ry=B.my-A.my,s=(rx*(-B.uy)-ry*(-B.ux))/det;const p=[A.mx+s*A.ux,A.my+s*A.uy];
+    out.push(Math.hypot(p[0]-Q[i][0],p[1]-Q[i][1])<0.15*Math.sqrt(Math.abs(polyArea(Q)))?p:Q[i])}
+  return out}
+
+/* ---------- homography and rectification ---------- */
+function solveH(src,dst){const A=[],b=[];
+  for(let i=0;i<4;i++){const [u,v]=src[i],[x,y]=dst[i];A.push([u,v,1,0,0,0,-u*x,-v*x]);b.push(x);A.push([0,0,0,u,v,1,-u*y,-v*y]);b.push(y)}
+  const n=8;for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];
+    const d=A[c][c];if(Math.abs(d)<1e-12)return null;for(let r=0;r<n;r++){if(r===c)continue;const f=A[r][c]/d;if(!f)continue;for(let k=c;k<n;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}
+  const h=b.map((v,i)=>v/A[i][i]);h.push(1);return h}
+const applyH=(h,u,v)=>{const w=h[6]*u+h[7]*v+1;return [(h[0]*u+h[1]*v+h[2])/w,(h[3]*u+h[4]*v+h[5])/w]};
+/* orientation k (0..3): which detected corner is the card's top-left. The hull always runs the same way round, so a printed card never needs a mirror turn */
+function orderedQuad(quad,k){const s=k&3,dir=k>>2?-1:1;const o=[];for(let i=0;i<4;i++)o.push(quad[((s+dir*i)%4+4)%4]);return o}
+function rectify(g,w,h,quad,W,aspect){const Hp=Math.round(W*aspect),hm=solveH([[0,0],[1,0],[1,aspect],[0,aspect]],quad);const o=new Float32Array(W*Hp);if(!hm)return {img:o,W,Hp};
+  for(let j=0;j<Hp;j++){const v=(j+0.5)/W;for(let i=0;i<W;i++){const u=(i+0.5)/W;let [x,y]=applyH(hm,u,v);x-=0.5;y-=0.5;
+    const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;const X0=Math.min(w-1,Math.max(0,x0)),X1=Math.min(w-1,Math.max(0,x0+1)),Y0=Math.min(h-1,Math.max(0,y0)),Y1=Math.min(h-1,Math.max(0,y0+1));
+    o[j*W+i]=(g[Y0*w+X0]*(1-fx)+g[Y0*w+X1]*fx)*(1-fy)+(g[Y1*w+X0]*(1-fx)+g[Y1*w+X1]*fx)*fy}}
+  return {img:o,W,Hp}}
+/* 0 = ink (or an empty hole over the dark surface), 1 = paper or a filled white ID */
+function normalizeCard(r){const {img,W,Hp}=r,m=new Uint8Array(W*Hp),b=Math.round(W*0.05);
+  for(let j=b;j<Hp-b;j++)for(let i=b;i<W-b;i++)m[j*W+i]=1;
+  const t=otsu(img,m);let si=0,ni=0,sp=0,np=0;for(let k=0;k<img.length;k++){if(!m[k])continue;if(img[k]<t){si+=img[k];ni++}else{sp+=img[k];np++}}
+  const ink=ni?si/ni:0,paper=np?sp/np:1,span=Math.max(0.02,paper-ink),n=new Float32Array(img.length);
+  for(let k=0;k<img.length;k++)n[k]=clamp01((img[k]-ink)/span);
+  return {n,W,Hp,ink,paper,contrast:paper-ink,inkShare:ni/Math.max(1,ni+np)}}
+function blur3(a,W,H){const o=new Float32Array(a.length);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,c=0;for(let j=-1;j<=1;j++){const yy=y+j;if(yy<0||yy>=H)continue;for(let i=-1;i<=1;i++){const xx=x+i;if(xx<0||xx>=W)continue;s+=a[yy*W+xx];c++}}o[y*W+x]=s/c}return o}
+function unitVec(a){let m=0;for(const v of a)m+=v;m/=a.length;const o=new Float32Array(a.length);let s=0;for(let i=0;i<a.length;i++){o[i]=a[i]-m;s+=o[i]*o[i]}s=Math.sqrt(s)||1;for(let i=0;i<o.length;i++)o[i]/=s;return o}
+function dot(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s}
+
+/* ---------- references: redraw every archive entry with the generator ---------- */
+const ALL_PRINTED=n=>({printed:new Set([...Array(n).keys()]),holes:new Set()});
+function inkVec(comp,W,view){const img=rasterSync(comp,W,{mode:"preview",view,colorBy:false}),d=img.data,r=new Float32Array(img.width*img.height);
+  for(let i=0;i<r.length;i++){const a=d[4*i+3]/255,l=(d[4*i]+d[4*i+1]+d[4*i+2])/3;r[i]=clamp01((PAPER[0]-l)/(PAPER[0]-INK[0]))*a}
+  return unitVec(blur3(r,img.width,img.height))}
+function styleFor(kind,o){return validStyle(kind,o)?pickStyle(kind,o):{...STYLE_DEF[kind].defaults}}
+function compOfEntry(e){const s=e.styles||{};
+  if(e.type==="personal"){const sp=styleFor("personal",s.personal);return {comp:compile(personalScene(e.inputs),sp,sp),aspect:sp.cardAspect}}
+  const se=styleFor("event",s.event||e.style),sp=styleFor("personal",s.personal);const inp=e.inputs;
+  const ev={date:inp.date,time:inp.time,layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})},people:(inp.people||[]).map(p=>({...p,env:p.env||[],dur:+p.dur||10}))};
+  return {comp:compile(eventScene(ev),se,sp),aspect:se.cardAspect,scene:eventScene(ev)}}
+let ARCHIVE=[],REFS=[],GENERIC=[],GLYPHS=[],ROSTER=new Map();
+async function buildRefs(onProgress){
+  const refs=[];let i=0;
+  for(const e of ARCHIVE){try{const {comp,aspect,scene}=compOfEntry(e);const n=e.type==="event"?(e.inputs.people||[]).length:0;
+      refs.push({kind:e.type,entry:e,comp,scene,aspect,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
+    if(++i%8===0){onProgress&&onProgress(i/ARCHIVE.length);await new Promise(r=>setTimeout(r,0))}}
+  REFS=refs;
+  if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal);GENERIC.push({kind:"personal-generic",reg,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})});
+      if(reg%20===0)await new Promise(r=>setTimeout(r,0))}
+    buildGlyphTemplates()}
+  ROSTER=new Map();for(const e of ARCHIVE){if(e.type==="personal"&&e.inputs)addRoster(e.inputs.reg,e.inputs.name);if(e.type==="event")for(const p of (e.inputs.people||[]))addRoster(p.reg,p.name)}
+}
+function addRoster(reg,name){reg=Math.round(+reg);if(!reg)return;if(!ROSTER.has(reg))ROSTER.set(reg,new Set());if(name)ROSTER.get(reg).add(String(name))}
+
+/* ---------- ID glyph templates for cards that are not in the archive ---------- */
+const GT=24,GSPAN=1.15;
+function glyphMask(gl){const m=new Uint8Array(GT*GT);for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;
+  let f=1e9;for(const p of gl.prims)f=smin(f,primDist(p,a*gl.B,b*gl.B),gl.K);m[j*GT+i]=f<0?1:0}return m}
+function buildGlyphTemplates(){GLYPHS=[];for(let reg=1;reg<=MAX_REG;reg++){const gl=compileGlyph(glyphFor({reg,name:""}),ST.personal);GLYPHS.push({reg,mask:glyphMask(gl)})}}
+
+/* ---------- scanning ---------- */
+function prepare(source){
+  const sw=source.videoWidth||source.naturalWidth||source.width,sh=source.videoHeight||source.naturalHeight||source.height;if(!sw||!sh)return null;
+  const sc=Math.min(1,1600/Math.max(sw,sh)),w=Math.round(sw*sc),h=Math.round(sh*sc);
+  const c=prepare.c||(prepare.c=document.createElement("canvas"));c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(source,0,0,w,h);
+  const g=grayOf(ctx.getImageData(0,0,w,h).data,w*h);const f=Math.max(1,Math.ceil(Math.max(w,h)/DETECT_MAX));const d=downsample(g,w,h,f);
+  return {g,w,h,det:d,f}}
+function scanFrame(fr){
+  const det=detectCard(fr.det.g,fr.det.w,fr.det.h);if(det.fail)return {status:"nocard",message:det.fail};
+  const quad=det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]);
+  const bg=surroundLevel(fr,quad);
+  const cache=new Map();
+  const obs=(aspect,k,W)=>{const key=aspect.toFixed(3)+"|"+k+"|"+W;if(!cache.has(key)){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,orderedQuad(quad,k),W,aspect));cache.set(key,{vec:unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)),norm:r})}return cache.get(key)};
+  const sideRatio=quadAspect(quad);
+  const okK=aspect=>{const ks=[];for(let k=0;k<4;k++){if(Math.abs(aspect-1)<0.02){ks.push(k);continue}const q=orderedQuad(quad,k),top=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),side=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1]);if(side>=top)ks.push(k)}return ks};
+  const scoreRef=(ref,W)=>{let best=-2,bk=0;for(const k of okK(ref.aspect)){const s=dot(W===MATCH_W?ref.vec:ref.fine,obs(ref.aspect,k,W).vec);if(s>best){best=s;bk=k}}return {s:best,k:bk}};
+  const ev=[],ps=[];
+  for(const ref of REFS){const r=scoreRef(ref,MATCH_W);(ref.kind==="event"?ev:ps).push({ref,...r})}
+  for(const ref of GENERIC){const r=scoreRef(ref,MATCH_W);ps.push({ref,...r})}
+  ev.sort((a,b)=>b.s-a.s);ps.sort((a,b)=>b.s-a.s);
+  /* second pass at a finer size for the closest events, so look-alike layouts are told apart by IDs and path widths */
+  for(const c of ev.slice(0,6)){const ref=c.ref;if(!ref.fine){const n=(ref.entry.inputs.people||[]).length;ref.fine=inkVec(ref.comp,FINE_W,ALL_PRINTED(n))}Object.assign(c,scoreRef(ref,FINE_W),{fine:true})}
+  ev.sort((a,b)=>(b.fine?1:0)-(a.fine?1:0)||b.s-a.s);
+  const base={quad,bg,sideRatio};
+  const topE=ev[0],topP=ps[0];
+  if(topE&&topE.s>=TH.event&&(!topP||topE.s>=topP.s-0.02)){
+    /* events from the same date, time and head count share a seat layout: line each one up and compare the visible IDs themselves */
+    const close=ev.filter(c=>c.fine&&c.s>=topE.s-0.06).slice(0,4);
+    for(const c of close){c.al=alignQuad(fr,orderedQuad(quad,c.k),c.ref);c.glyph=close.length>1?glyphAgreement(fr,c.al.quad,c.ref):0;c.total=c.al.score+0.5*c.glyph}
+    close.sort((a,b)=>b.total-a.total);
+    const second=close[1]&&close[1].total>close[0].total-TH.ambiguous?close[1]:null;
+    return {...base,...eventResult(fr,close[0],second,bg)}}
+  if(topP&&topP.s>=TH.personal)return {...base,...personalResult(topP,ps)};
+  const loose=readLooseEvent(fr,quad);if(loose)return {...base,...loose,bg};
+  return {...base,status:"unknown",message:"A card is in view, but it doesn't match anything in the archive.",scores:{event:topE?topE.s:null,personal:topP?topP.s:null}}
+}
+const TH={event:0.62,personal:0.72,present:0.5,ambiguous:0.025};
+function quadAspect(q){const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const a=(d(q[0],q[1])+d(q[2],q[3]))/2,b=(d(q[1],q[2])+d(q[3],q[0]))/2;return Math.max(a,b)/Math.min(a,b)}
+/* brightness of the surface just outside the card: a bright surface shows through empty holes and looks like a filled ID */
+function surroundLevel(fr,quad){const cx=quad.reduce((s,p)=>s+p[0],0)/4,cy=quad.reduce((s,p)=>s+p[1],0)/4;let s=0,n=0;
+  for(let i=0;i<4;i++){const a=quad[i],b=quad[(i+1)%4];for(let t=0.1;t<=0.9;t+=0.1){const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;const X=Math.round(cx+(x-cx)*1.08),Y=Math.round(cy+(y-cy)*1.08);
+    if(X>=0&&Y>=0&&X<fr.w&&Y<fr.h){s+=fr.g[Y*fr.w+X];n++}}}return n?s/n:null}
+/* nudge the four corners until the photo lines up with the redrawn pattern as closely as possible */
+function alignQuad(fr,q0,ref){
+  const AW=128;if(!ref.alignVec)ref.alignVec=inkVec(ref.comp,AW,ref.kind==="event"?ALL_PRINTED((ref.entry.inputs.people||[]).length):{printed:new Set(),holes:new Set()});
+  const f=q=>{const r=normalizeCard(rectify(fr.g,fr.w,fr.h,q,AW,ref.aspect));return dot(ref.alignVec,unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)))};
+  let q=q0.map(p=>p.slice()),best=f(q),evals=1;const edge=Math.sqrt(Math.abs(polyArea(q)));let step=0.008*edge;
+  while(step>0.0012*edge&&evals<180){let improved=false;
+    for(let c=0;c<4;c++)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=q.map(p=>p.slice());t[c][0]+=dx*step;t[c][1]+=dy*step;const s=f(t);evals++;if(s>best){best=s;q=t;improved=true}}
+    if(!improved)step/=2}
+  return {quad:q,score:best}}
+/* how well the bright shapes inside the slots match this event's ID shapes (slots showing only dark are skipped) */
+function glyphAgreement(fr,q,ref){const W=320,norm=normalizeCard(rectify(fr.g,fr.w,fr.h,q,W,ref.aspect)),px=1/W;let sum=0,n=0;
+  for(const d of ref.comp.ids){const a=[],b=[];const x0=Math.max(0,Math.floor((d.x-d.S*1.1)*W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S*1.1)*W)),y0=Math.max(0,Math.floor((d.y-d.S*1.1)*W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S*1.1)*W));
+    for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;a.push(norm.n[j*norm.W+i]);b.push(idField(d,x,y)<0?1:0)}
+    let m=0;for(const v of a)m+=v;m/=a.length;let sd=0;for(const v of a)sd+=(v-m)*(v-m);sd=Math.sqrt(sd/a.length);if(sd<0.15)continue;
+    sum+=dot(unitVec(a),unitVec(b));n++}
+  return n?sum/n:0}
+function eventResult(fr,top,second,bg){
+  const ref=top.ref,e=ref.entry,comp=ref.comp,al=top.al;
+  const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,al.quad,HI_W,ref.aspect));
+  const px=1/HI_W,slots=[];
+  /* a filled ID is bright; an empty hole shows the dark surface. Use the brighter half of the ID's pixels so a slight misalignment doesn't hide a thin ID */
+  for(const d of comp.ids){const vals=[];const x0=Math.max(0,Math.floor((d.x-d.S)*HI_W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S)*HI_W)),y0=Math.max(0,Math.floor((d.y-d.S)*HI_W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S)*HI_W));
+    for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;if(idField(d,x,y)<-0.5*px)vals.push(norm.n[j*norm.W+i])}
+    vals.sort((a,b)=>b-a);const half=vals.slice(0,Math.max(1,Math.ceil(vals.length/2)));const v=vals.length?half.reduce((s,x)=>s+x,0)/half.length:0;
+    slots.push({owner:d.owner,fill:v,present:v>=TH.present,x:d.x,y:d.y,S:d.S})}
+  const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
+  const amb=second&&second.ref.entry!==e?second:null;
+  const brightBg=bg!=null&&bg>norm.ink+0.55*(norm.paper-norm.ink);
+  return {status:"event",entry:e,k:top.k,score:Math.max(top.s,al.score),people,slots,norm,ambiguous:amb,brightBg,noSlots:!comp.ids.length}}
+function personalResult(top,ps){
+  const regs=new Map();for(const c of ps){const reg=c.ref.kind==="personal-generic"?c.ref.reg:Math.round(+c.ref.entry.inputs.reg);if(c.s<top.s-0.03)break;if(!regs.has(reg))regs.set(reg,c.s)}
+  let cands=[...regs.entries()].map(([reg,s])=>({reg,s,names:ROSTER.has(reg)?[...ROSTER.get(reg)]:[]}));
+  const known=cands.filter(c=>c.names.length);if(known.length)cands=known;
+  return {status:"personal",cands,score:top.s}}
+/* Cards that are not in the archive: find visible white IDs on the 5x5 grid and read their registration numbers */
+function readLooseEvent(fr,quad){
+  const st=ST.event,g=5,sp=(1-2*st.gridMargin)/(g-1),H=st.cardAspect,oy=(H-(g-1)*sp)/2,R=st.nodeRadius*sp,S=R*st.slotScale*st.idRatio;
+  const byK=[];
+  for(let k=0;k<4;k++){const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,orderedQuad(quad,k),HI_W,H));const at=(x,y)=>{const i=Math.round(x*HI_W-0.5),j=Math.round(y*HI_W-0.5);return i<0||j<0||i>=norm.W||j>=norm.Hp?1:norm.n[j*norm.W+i]};
+    const found=[];
+    for(let r=0;r<g;r++)for(let c=0;c<g;c++){const cx=st.gridMargin+c*sp,cy=oy+r*sp;
+      let ring=0,rn=0;for(let a=0;a<24;a++){const t=a/24*Math.PI*2;for(const rr of [1.25,1.45]){ring+=at(cx+Math.cos(t)*S*rr,cy+Math.sin(t)*S*rr);rn++}}ring/=rn;if(ring>0.3)continue;
+      const patch=new Uint8Array(GT*GT);let bright=0,inside=0;
+      for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;const v=at(cx+a*S,cy+b*S)>0.5?1:0;patch[j*GT+i]=v;if(a*a+b*b<1){inside++;bright+=v}}
+      const share=bright/inside;if(share<0.08||share>0.75)continue;
+      let best=null;for(const t of GLYPHS){let I=0,U=0;for(let q=0;q<patch.length;q++){const A=patch[q],B=t.mask[q];if(A&&B)I++;if(A||B)U++}const iou=U?I/U:0;if(!best||iou>best.iou)best={reg:t.reg,iou}}
+      if(best&&best.iou>0.45)found.push({c,r,...best})}
+    byK.push({k,found})}
+  const maxN=Math.max(...byK.map(b=>b.found.length));if(maxN===0)return null;
+  let opts=byK.filter(b=>b.found.length===maxN);
+  const inRoster=opts.filter(b=>b.found.every(f=>ROSTER.has(f.reg)));if(inRoster.length)opts=inRoster;
+  const uniq=new Map();for(const o of opts){const key=o.found.map(f=>f.reg).sort((a,b)=>a-b).join(",");if(!uniq.has(key))uniq.set(key,o)}
+  return {status:"loose",readings:[...uniq.values()].map(o=>o.found.map(f=>({reg:f.reg,iou:f.iou,names:ROSTER.has(f.reg)?[...ROSTER.get(f.reg)]:[]})))}}
+
+/* ---------- archive ---------- */
+function lsRead(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[]}catch(e){return []}}
+function lsWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function validEntry(x){return x&&(x.type==="event"||x.type==="personal")&&x.inputs&&typeof x.inputs==="object"}
+let archSources=[];
+async function loadArchive(){
+  const seen=new Set(),all=[];archSources=[];
+  const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
+  add(lsRead("mcg-archive"),"the generator in this browser");
+  add(lsRead(ARCH_SCAN_KEY),"imported files");
+  try{const r=await fetch("archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
+  ARCHIVE=all;
+  $("archInfo").textContent="Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".";
+  await buildRefs(p=>$("archInfo").textContent="Preparing the archive "+Math.round(p*100)+"%");
+  const ne=all.filter(x=>x.type==="event").length;
+  $("archInfo").textContent=all.length?(ne+" event"+(ne===1?"":"s")+" and "+(all.length-ne)+" personal pattern"+(all.length-ne===1?"":"s")+" ready ("+archSources.join(", ")+")."):"The archive is empty. Import an archive JSON exported from the generator. Without it, the scanner can only read ID numbers.";
+}
+$("archIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("archErr").textContent="";
+  let arr;try{arr=JSON.parse(await f.text())}catch(err){$("archErr").textContent="That file isn't valid JSON. Export the archive from the generator and try again.";return}
+  if(!Array.isArray(arr)){$("archErr").textContent="Expected a list of archive entries.";return}
+  const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length){$("archErr").textContent="No event or personal entries in that file.";return}
+  if(!lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok)))$("archErr").textContent="Browser storage is full or unavailable, so the import lasts until you close this page.";
+  else ARCHIVE=ARCHIVE.concat(ok);await loadArchive();if(lastFrame)runScan(lastFrame)});
+$("archClear").onclick=async()=>{try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}await loadArchive()};
+
+/* ---------- camera and UI ---------- */
+let stream=null,loopT=null,lastFrame=null,busy=false,streak={key:null,n:0};
+const video=$("video"),photo=$("photo"),overlay=$("overlay");
+function setStatus(t){$("status").textContent=t}
+async function startCamera(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus("This browser can't open the camera here. Use Scan a photo instead.");return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch(e){setStatus(e&&e.name==="NotAllowedError"?"Camera access was blocked. Allow it in the browser settings, or use Scan a photo.":"Couldn't open the camera. Use Scan a photo instead.");return}
+  video.srcObject=stream;video.hidden=false;photo.hidden=true;$("viewerEmpty").hidden=true;$("hint").hidden=false;await video.play().catch(()=>{});
+  $("camBtn").textContent="Stop camera";$("againBtn").hidden=true;$("result").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}
+function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("hint").hidden=true}
+$("camBtn").onclick=()=>stream?stopCamera():startCamera();
+$("againBtn").onclick=()=>{$("result").hidden=true;clearOverlay();if(stream){$("againBtn").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}else startCamera()};
+function tick(){loopT=setTimeout(()=>{if(!stream)return;const fr=prepare(video);if(fr){const r=runScan(fr,true);if(r&&isFinal(r)){const key=resultKey(r);streak=streak.key===key?{key,n:streak.n+1}:{key,n:1};if(streak.n>=2||(r.status==="event"&&r.score>0.93&&!r.ambiguous)){$("againBtn").hidden=false;setStatus("Card read. Scan again to read another.");return}}else streak={key:null,n:0}}tick()},250)}
+const isFinal=r=>r.status==="event"||r.status==="personal";
+const resultKey=r=>r.status==="event"?"e|"+r.entry.createdAt+"|"+r.entry.title+"|"+r.people.map(p=>p.present?1:0).join(""):"p|"+r.cands.map(c=>c.reg).join(",");
+$("photoIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f)return;stopCamera();video.hidden=true;
+  const url=URL.createObjectURL(f);photo.onload=()=>{$("viewerEmpty").hidden=true;photo.hidden=false;const fr=prepare(photo);if(!fr){setStatus("Couldn't read that image.");return}runScan(fr,false);$("againBtn").hidden=false};photo.onerror=()=>setStatus("Couldn't open that image. Try a JPG or PNG.");photo.src=url});
+function runScan(fr,live){lastFrame=fr;if(busy)return null;busy=true;let r;
+  try{r=scanFrame(fr)}catch(err){console.error(err);r={status:"error",message:"Something went wrong while reading the card."}}finally{busy=false}
+  drawOverlay(fr,r);showDebug(r);
+  if(isFinal(r)||r.status==="loose"){renderResult(r)}else if(!live){$("result").hidden=true}
+  if(!isFinal(r)&&r.status!=="loose")setStatus(r.message||"");else if(!live)setStatus("Card read.");
+  if(typeof window.__onScan==="function")window.__onScan(r);
+  return r}
+function clearOverlay(){overlay.getContext("2d").clearRect(0,0,overlay.width,overlay.height)}
+function drawOverlay(fr,r){const vw=$("viewer").clientWidth,vh=$("viewer").clientHeight,dpr=window.devicePixelRatio||1;overlay.width=vw*dpr;overlay.height=vh*dpr;const ctx=overlay.getContext("2d");ctx.clearRect(0,0,overlay.width,overlay.height);
+  if(!r||!r.quad)return;const sc=Math.min(vw/fr.w,vh/fr.h),ox=(vw-fr.w*sc)/2,oy=(vh-fr.h*sc)/2;ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.strokeStyle=isFinal(r)?"#7BC79A":"#E0A54A";ctx.lineWidth=3;ctx.beginPath();r.quad.forEach((p,i)=>{const x=ox+p[0]*sc,y=oy+p[1]*sc;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.stroke()}
+function fmtTime(t){if(!t)return "";const [h,m]=t.split(":").map(Number);if(isNaN(h))return t;return ((h%12)||12)+":"+String(m||0).padStart(2,"0")+(h<12?" AM":" PM")}
+function fmtDate(d){if(!d)return "";const x=new Date(d+"T00:00:00");return isNaN(x)?d:x.toLocaleDateString([], {year:"numeric",month:"long",day:"numeric"})}
+function renderResult(r){const box=$("result");box.hidden=false;let h="";
+  if(r.status==="event"){const e=r.entry,inp=e.inputs,ps=r.people,here=ps.filter(p=>p.present),n=ps.length;
+    let mode;if(r.noSlots)mode="This card was made without ID slots, so it can't show who is here.";
+    else if(here.length===n)mode="Everyone is here. All "+n+" voices are unlocked.";
+    else if(here.length===1)mode="Remembering alone: this is "+escapeHtml(here[0].name)+"'s card. Only their voice is unlocked.";
+    else if(here.length===0)mode="No IDs are filled. Check that the card lies on a dark surface and the whole card is in view.";
+    else mode="Remembering together: "+here.length+" of "+n+" people are here. Their voices are unlocked.";
+    h+='<h2>Event card</h2><p class="title">'+escapeHtml(fmtDate(inp.date))+(inp.time?" · "+escapeHtml(fmtTime(inp.time)):"")+'</p><p class="mode">'+mode+'</p>';
+    if(r.brightBg)h+='<p class="warn">The surface under the card is bright. Empty holes can look filled, so people who aren\'t here may show as here. Scan on a dark surface.</p>';
+    if(r.ambiguous)h+='<p class="warn">This card looks almost the same as "'+escapeHtml(r.ambiguous.ref.entry.title||"another event")+'". Hold the camera steady and scan again to be sure.</p>';
+    h+='<div class="people">';
+    ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+' · '+escapeHtml(p.dur)+' s recording</div></div>'+
+      '<span class="badge '+(pres?'here':'away')+'">'+(pres===null?'no slot':pres?'here':'not here')+'</span>'+
+      (pres&&p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)?'<audio controls preload="none" src="'+escapeHtml(p.audio)+'"></audio>':'')+'</div>'});
+    h+='</div>';
+    const unlocked=here.filter(p=>p.audio);
+    if(unlocked.length>1)h+='<div class="row"><button class="btn primary" id="playAll">Play voices in speaking order</button></div>';
+    if(here.length&&!unlocked.length)h+='<p class="note">No voice files are linked to this event yet, so there is nothing to play. The archive stores each recording\'s length and loudness only.</p>';
+  }else if(r.status==="personal"){
+    h+='<h2>Personal ID card</h2>';
+    if(r.cands.length===1){const c=r.cands[0];h+='<p class="title">ID #'+c.reg+(c.names.length?" · "+escapeHtml(c.names.join(", ")):"")+'</p>'+(c.names.length?'':'<p class="note">This ID isn\'t in the archive yet.</p>')}
+    else{h+='<p class="mode">This pattern reads the same at several turns of the card. It could be:</p><div class="people">'+r.cands.slice(0,8).map(c=>'<div class="person"><span class="order">#</span><div><div class="n">ID #'+c.reg+'</div><div class="m">'+escapeHtml(c.names.join(", ")||"not in the archive")+'</div></div><span></span></div>').join("")+'</div><p class="note">Hold the card upright, with the same side up as when it was printed, or add the person to the archive.</p>'}
+  }else if(r.status==="loose"){
+    h+='<h2>Event card not in the archive</h2><p class="mode">The visible IDs read as:</p>';
+    r.readings.slice(0,4).forEach((rd,i)=>{h+='<p class="mono">'+(r.readings.length>1?"Reading "+(i+1)+": ":"")+rd.map(f=>"#"+f.reg+(f.names.length?" "+f.names.join("/"):"")).join(" · ")+'</p>'});
+    if(r.readings.length>1)h+='<p class="note">The card\'s turn can\'t be told apart without the archive, so each reading is a possible way up.</p>';
+    h+='<p class="note">To see the date and play voices, import the archive that has this event.</p>';
+  }
+  box.innerHTML=h;
+  const pa=$("playAll");if(pa)pa.onclick=()=>playSequence(r.people.filter(p=>p.present&&p.audio))}
+function playSequence(list){const els=[...document.querySelectorAll("#result audio")];if(!els.length)return;let i=0;const next=()=>{if(i>=els.length)return;const a=els[i++];a.onended=next;a.play().catch(()=>{})};next()}
+function showDebug(r){const c=$("dbgRect"),ctx=c.getContext("2d");ctx.clearRect(0,0,c.width,c.height);let t="";
+  if(r.norm){const n=r.norm,img=ctx.createImageData(n.W,n.Hp);for(let i=0;i<n.n.length;i++){const v=n.n[i]*255;img.data[4*i]=img.data[4*i+1]=img.data[4*i+2]=v;img.data[4*i+3]=255}
+    const tmp=document.createElement("canvas");tmp.width=n.W;tmp.height=n.Hp;tmp.getContext("2d").putImageData(img,0,0);c.height=Math.round(c.width*n.Hp/n.W);ctx.drawImage(tmp,0,0,c.width,c.height);
+    const k=c.width;(r.slots||[]).forEach(s=>{ctx.strokeStyle=s.present?"#7BC79A":"#F08A80";ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.x*k,s.y*k,s.S*k*1.2,0,Math.PI*2);ctx.stroke()})}
+  t+="status: "+r.status+"\n";if(r.score!=null)t+="match: "+r.score.toFixed(3)+"\n";if(r.k!=null)t+="turn: "+r.k+"\n";if(r.norm)t+="contrast: "+r.norm.contrast.toFixed(2)+"\n";if(r.bg!=null)t+="surface: "+r.bg.toFixed(2)+"\n";
+  if(r.slots)t+="ID fill: "+r.slots.map(s=>s.fill.toFixed(2)).join(" ")+"\n";if(r.scores)t+="best event "+(r.scores.event??"–")+" / personal "+(r.scores.personal??"–")+"\n";
+  $("dbgText").textContent=t}
+
+window.TQRScan={scanImage:src=>{const fr=prepare(src);return fr?scanFrame(fr):null},loadArchive,setArchive:async a=>{try{localStorage.setItem(ARCH_SCAN_KEY,JSON.stringify(a))}catch(e){}await loadArchive()},TH,
+  core:{compile,eventScene,personalScene,rasterSync,simVoice,ST,solveH,applyH}};
+loadArchive();
+</script>
+</body>
+</html>
