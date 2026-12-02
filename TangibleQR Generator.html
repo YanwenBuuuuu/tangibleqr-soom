@@ -208,6 +208,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
     <select id="pngSize"><option>1024</option><option selected>2048</option><option>4096</option></select>
     <button class="btn" id="savePng">Save transparent PNG</button>
     <button class="btn" id="saveSvg">Save SVG</button>
+    <label class="check"><input type="checkbox" id="marksOn" checked>Corner marks for scanning</label>
     <span class="grow"></span>
     <span class="note" id="progress"></span>
     <button class="btn primary" id="saveArchive">Save to archive</button>
@@ -269,15 +270,22 @@ function compileGlyph(glyph,st){/* glyph on a 3x3 grid, spacing 1, centered on i
   for(const p of prims)B=Math.max(B,Math.hypot(p.ax,p.ay)+p.r,Math.hypot(p.bx,p.by)+p.r);
   return {prims,K:st.smoothness,B};
 }
-function compile(scene,st,idSt){
-  const g=scene.grid,m=st.gridMargin,sp=(1-2*m)/(g-1),H=st.cardAspect,ox=m,oy=(H-(g-1)*sp)/2;
+/* Corner marks for the phone scanner: a dot in each corner, a ring at the top-left so the scanner knows which way is up */
+const MARK={inset:0.055,r:0.02,ro:0.026,ri:0.013,gap:0.02};
+function markCenters(H){const a=MARK.inset;return [[a,a],[1-a,a],[1-a,H-a],[a,H-a]]}
+function markField(x,y,H){let f=1e9;const C=markCenters(H);for(let k=0;k<4;k++){const d=Math.hypot(x-C[k][0],y-C[k][1]);const v=k===0?Math.max(d-MARK.ro,MARK.ri-d):d-MARK.r;if(v<f)f=v}return f}
+/* shrink the grid just enough that the largest ball a corner cell can hold stays clear of the marks */
+function markFit(st,g,H,sp){const big=Math.max(1,st.slotScale||1,1+(st.nameBallRange||0)),need=MARK.ro+MARK.gap;let s=1;
+  for(let it=0;it<60;it++){const S=sp*s,ox=(1-(g-1)*S)/2,oy=(H-(g-1)*S)/2;if(Math.hypot(ox-MARK.inset,oy-MARK.inset)-st.nodeRadius*S*big>=need)break;s*=0.99}return s}
+function compile(scene,st,idSt,marks){
+  const g=scene.grid,m=st.gridMargin,H=st.cardAspect;let sp=(1-2*m)/(g-1);if(marks)sp*=markFit(st,g,H,sp);const ox=(1-(g-1)*sp)/2,oy=(H-(g-1)*sp)/2;
   let P=(c,r)=>[ox+c*sp,oy+r*sp];
   const R=st.nodeRadius*sp,K=st.smoothness*sp;let prims=[];
   for(const n of scene.nodes){const [x,y]=P(n.c,n.r);prims.push(mkPrim(x,y,x,y,R*radiusOf(n,st),n.owner))}
   for(const c of scene.caps){const [ax,ay]=P(c.ax,c.ay),[bx,by]=P(c.bx,c.by);prims.push(mkPrim(ax,ay,bx,by,sp*capWidth(c,st),c.owner))}
   if(scene.center==="bbox"&&prims.length){const bb=bboxOf(prims),dx=0.5-bb.cx,dy=H/2-bb.cy;prims=shiftPrims(prims,dx,dy);const P0=P;P=(c,r)=>{const q=P0(c,r);return [q[0]+dx,q[1]+dy]}}
   const ids=(scene.slots||[]).map(s=>{const [x,y]=P(s.c,s.r);const S=R*(st.slotScale||1)*(st.idRatio||0.6);const gl=compileGlyph(s.glyph,idSt);return {x,y,S,sc:S/gl.B,prims:gl.prims,K:gl.K,owner:s.owner}});
-  return {prims,ids,K,H,P,sp,R};
+  return {prims,ids,K,H,P,sp,R,marks:!!marks};
 }
 function idField(d,x,y){const lx=(x-d.x)/d.sc,ly=(y-d.y)/d.sc;let f=1e9;for(const p of d.prims)f=smin(f,primDist(p,lx,ly),d.K);return f*d.sc}
 function patternField(comp,x,y){let f=1e9;for(const p of comp.prims)f=smin(f,primDist(p,x,y),comp.K);return f}
@@ -311,7 +319,8 @@ function rasterRows(comp,W,Hp,opt,D,tr0,tr1){
       let aId=0,io=-1;
       if(aInk>0)for(const d of idk){const dx=x-d.x,dy=y-d.y;if(dx*dx+dy*dy>d.S*d.S*1.5)continue;const a=clamp01(0.5-idField(d,x,y)/u);if(a>aId){aId=a;io=d.owner}}
       const isHole=io>=0&&holes.has(io);const i=(py*W+px)*4;
-      const inkA=aInk*(1-aId);const C=colorBy&&owner>=0?PAL[owner%PAL.length]:INK;
+      const inkA0=aInk*(1-aId);const C0=colorBy&&owner>=0?PAL[owner%PAL.length]:INK;let inkA=inkA0,C=C0;
+      if(comp.marks&&(x<0.15||x>0.85)&&(y<0.15||y>comp.H-0.15)){const aM=clamp01(0.5-markField(x,y,comp.H)/u);if(aM>inkA){inkA=aM;C=INK}}
       if(preview){
         const qx=Math.abs(x-hw)-(hw-cr),qy=Math.abs(y-hh)-(hh-cr);const ox=Math.max(qx,0),oy=Math.max(qy,0);
         const aC=clamp01(0.5-(Math.sqrt(ox*ox+oy*oy)+Math.min(Math.max(qx,qy),0)-cr)/u);
@@ -352,7 +361,7 @@ function contours(F,H,N){
 function loopsToD(loops,scale){let d="";for(const L of loops){let last=null;let s="";for(const p of L){const x=+(p[0]*scale).toFixed(3),y=+(p[1]*scale).toFixed(3);if(last&&Math.abs(last[0]-x)<0.02&&Math.abs(last[1]-y)<0.02)continue;s+=(s?"L":"M")+x+" "+y;last=[x,y]}d+=s+"Z"}return d}
 function buildSVG(comp,view,widthMM){
   const N=900;
-  const ink=(x,y)=>Math.max(patternField(comp,x,y),-idsField(comp.ids,x,y));
+  const ink=(x,y)=>{const f=Math.max(patternField(comp,x,y),-idsField(comp.ids,x,y));return comp.marks?Math.min(f,markField(x,y,comp.H)):f};
   const holeIds=comp.ids.filter(d=>view.holes.has(d.owner));
   const cut=(x,y)=>Math.max(idsField(holeIds,x,y),patternField(comp,x,y));
   const s=widthMM,h=+(comp.H*s).toFixed(3);
@@ -439,7 +448,7 @@ const state={
   tab:"event",
   event:{date:"2026-11-08",time:"12:12",regen:0,people:[],layers:{stamp:true,slot:true,path:true,voice:true}},
   personal:{name:"Yanwen",reg:125},
-  view:"full",stack:new Set([0]),colorBy:false
+  view:"full",stack:new Set([0]),colorBy:false,marks:lsGet("mcg-marks")!=="0"
 };
 [["Yanwen",125,43],["Eva",154,70],["Migos",124,109],["Soomin",80,112],["Hollie",24,119]].forEach(([n,reg,dur],i)=>state.event.people.push({name:n,reg,source:"sim",dur,env:simVoice(n,i,0).env}));
 
@@ -451,7 +460,7 @@ function viewSets(){
   const own=+state.view.slice(4);return {printed:new Set([own]),holes:new Set(all.filter(i=>i!==own))};
 }
 function currentScene(){return state.tab==="personal"?personalScene(state.personal):eventScene(state.event)}
-function currentComp(){return state.tab==="personal"?compile(personalScene(state.personal),ST.personal,ST.personal):compile(eventScene(state.event),ST.event,ST.personal)}
+function currentComp(){return state.tab==="personal"?compile(personalScene(state.personal),ST.personal,ST.personal,state.marks):compile(eventScene(state.event),ST.event,ST.personal,state.marks)}
 
 /* ============================== rendering to the stage ============================== */
 const stage=$("stage");let mainCanvas=null,testCanvases=[];
@@ -478,19 +487,19 @@ function renderMain(low){
   if(isStyleTab(state.tab)){
     const w=Math.max(140,Math.min(200,(stage.clientWidth-100)/4));
     if(state.tab==="event-style"){
-      TESTS.forEach((t,i)=>paint(testCanvases[i],compile(t[1],ST.event,ST.personal),w,low,{printed:new Set([0,1,2]),holes:new Set()},false));
-      paint(testCanvases[3],compile(eventScene(state.event),ST.event,ST.personal),w,low,allPrinted(),false);
+      TESTS.forEach((t,i)=>paint(testCanvases[i],compile(t[1],ST.event,ST.personal,state.marks),w,low,{printed:new Set([0,1,2]),holes:new Set()},false));
+      paint(testCanvases[3],compile(eventScene(state.event),ST.event,ST.personal,state.marks),w,low,allPrinted(),false);
       $("caption").textContent="Test glyphs use fixed structures, so only the event style changes them. IDs inside slots follow the personal style.";
     }else{
-      PERSONAL_SAMPLES.forEach(([r,n],i)=>paint(testCanvases[i],compile(personalScene({reg:r,name:n}),ST.personal,ST.personal),w,low,{printed:new Set(),holes:new Set()},false));
-      paint(testCanvases[6],compile(personalScene(state.personal),ST.personal,ST.personal),w,low,{printed:new Set(),holes:new Set()},false);
-      paint(testCanvases[7],compile(eventScene(state.event),ST.event,ST.personal),w,low,allPrinted(),false);
+      PERSONAL_SAMPLES.forEach(([r,n],i)=>paint(testCanvases[i],compile(personalScene({reg:r,name:n}),ST.personal,ST.personal,state.marks),w,low,{printed:new Set(),holes:new Set()},false));
+      paint(testCanvases[6],compile(personalScene(state.personal),ST.personal,ST.personal,state.marks),w,low,{printed:new Set(),holes:new Set()},false);
+      paint(testCanvases[7],compile(eventScene(state.event),ST.event,ST.personal,state.marks),w,low,allPrinted(),false);
       $("caption").textContent="Samples span simple to complex registration numbers. The last card shows how these shapes read at ID size inside an event card.";
     }
     return;
   }
   if(!mainCanvas)return;
-  const scene=currentScene();const comp=state.tab==="personal"?compile(scene,ST.personal,ST.personal):compile(scene,ST.event,ST.personal);
+  const scene=currentScene();const comp=state.tab==="personal"?compile(scene,ST.personal,ST.personal,state.marks):compile(scene,ST.event,ST.personal,state.marks);
   const st=state.tab==="personal"?ST.personal:ST.event;
   const availW=stage.clientWidth-48,availH=stage.clientHeight-48;
   const cssW=Math.max(200,Math.min(640,availW,availH/st.cardAspect));
@@ -534,7 +543,7 @@ function syncStyleUI(kind){keysOf(kind).forEach(k=>{const i=$("s_"+kind+"_"+k);i
     if(w<0.12){cls="bad";msg="Wall around ID: "+w.toFixed(3)+" × spacing. Too thin, the hole may break through."}else if(w<0.18){cls="warn";msg="Wall around ID: "+w.toFixed(3)+" × spacing. Tight, check before cutting."}
     if(ST.event.bridgeMin>ST.event.bridgeMax){cls="bad";msg+=" Thinnest bridge is larger than thickest."}
     el.className="wall "+cls;el.textContent=msg}
-  const ev=ST.event,ps=ST.personal,spMM=(1-2*ev.gridMargin)/4*85,S=ev.nodeRadius*spMM*ev.slotScale*ev.idRatio;
+  const ev=ST.event,ps=ST.personal,spMM=(1-2*ev.gridMargin)/4*85*(state.marks?markFit(ev,5,ev.cardAspect,(1-2*ev.gridMargin)/4):1),S=ev.nodeRadius*spMM*ev.slotScale*ev.idRatio;
   const B=Math.max(Math.SQRT2+ps.nodeRadius*(1+ps.nameBallRange),ps.nodeRadius*ps.centerScale),u=S/B;
   const thin=2*ps.bridgeMin*Math.min(1,ps.diagonalFactor)*u,thick=2*ps.bridgeMax*Math.max(1,ps.diagonalFactor)*u,el2=$("idmm");
   if(el2){const cls2=thin<0.8?"bad":thin<1.2?"warn":"good";el2.className="wall "+cls2;
@@ -635,7 +644,7 @@ function entryFromState(){const type=state.tab==="personal"?"personal":"event";
   const inputs=type==="event"?JSON.parse(JSON.stringify(state.event)):{...state.personal};
   const title=type==="event"?(state.event.date+" "+state.event.time+" · "+state.event.people.length+" people"):("#"+state.personal.reg+" "+(state.personal.name||"unnamed"));
   const styles=type==="event"?{event:{...ST.event},personal:{...ST.personal}}:{personal:{...ST.personal}};
-  return {type,title,inputs,styles,createdAt:new Date().toISOString(),thumb:thumbOf(comp,view)}}
+  return {type,title,inputs,styles,marks:!!state.marks,createdAt:new Date().toISOString(),thumb:thumbOf(comp,view)}}
 $("saveArchive").onclick=async()=>{const entry=entryFromState();
   if(DB&&archiveMode==="shared"){try{await DB.collection("archive").add(entry);toast("Saved to the shared archive")}
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
@@ -659,6 +668,7 @@ $("stage").addEventListener("click",async e=>{const b=e.target.closest("button,i
   openEntry(it)});
 function applyStyle(kind,o){if(validStyle(kind,o)){ST[kind]=pickStyle(kind,o);syncStyleUI(kind);lsSet(STYLE_DEF[kind].key,JSON.stringify(ST[kind]));return true}return false}
 function openEntry(it){
+  state.marks=!!it.marks;$("marksOn").checked=state.marks;
   const styles=it.styles||{};if(styles.personal)applyStyle("personal",styles.personal);if(styles.event)applyStyle("event",styles.event);if(!it.styles&&it.style)applyStyle("event",it.style);
   if(it.type==="personal"){state.personal={name:String(it.inputs.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+it.inputs.reg||1)))};$("pName").value=state.personal.name;$("pReg").value=state.personal.reg;setTab("personal")}
   else{const inp=it.inputs;state.event={date:inp.date,time:inp.time,regen:inp.regen||0,people:(inp.people||[]).slice(0,10).map((p,i)=>({name:String(p.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+p.reg||i+1))),source:p.source==="audio"?"audio":"sim",dur:+p.dur||10,env:(p.env||[]).slice(0,8).map(Number)})),layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})}};
@@ -698,6 +708,7 @@ let rT;window.addEventListener("resize",()=>{clearTimeout(rT);rT=setTimeout(()=>
 
 /* init */
 $("evDate").value=state.event.date;$("evTime").value=state.event.time;$("pReg").max=MAX_REG;
+$("marksOn").checked=state.marks;$("marksOn").addEventListener("change",e=>{state.marks=e.target.checked;lsSet("mcg-marks",state.marks?"1":"0");syncStyleUI("personal");requestRender(false)});
 buildStylePanel("event");buildStylePanel("personal");renderPeople();
 setTab(TABS.includes(location.hash.slice(1))?location.hash.slice(1):"event");
 initCapabilities();

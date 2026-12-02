@@ -222,9 +222,13 @@ function solveH(src,dst){const A=[],b=[];
     const d=A[c][c];if(Math.abs(d)<1e-12)return null;for(let r=0;r<n;r++){if(r===c)continue;const f=A[r][c]/d;if(!f)continue;for(let k=c;k<n;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}
   const h=b.map((v,i)=>v/A[i][i]);h.push(1);return h}
 const applyH=(h,u,v)=>{const w=h[6]*u+h[7]*v+1;return [(h[0]*u+h[1]*v+h[2])/w,(h[3]*u+h[4]*v+h[5])/w]};
-/* orientation k (0..3): which detected corner is the card's top-left. The hull always runs the same way round, so a printed card never needs a mirror turn */
-function orderedQuad(quad,k){const s=k&3,dir=k>>2?-1:1;const o=[];for(let i=0;i<4;i++)o.push(quad[((s+dir*i)%4+4)%4]);return o}
-function rectify(g,w,h,quad,W,aspect){const Hp=Math.round(W*aspect),hm=solveH([[0,0],[1,0],[1,aspect],[0,aspect]],quad);const o=new Float32Array(W*Hp);if(!hm)return {img:o,W,Hp};
+/* A frame is four points found in the photo plus where they sit on the card: the card's corners, or its corner marks.
+   Turn k (0..3) says which found point is the card's top-left. Points always run the same way round, so no mirror turns. */
+const srcOf=(kind,a)=>kind==="marks"?markCenters(a):[[0,0],[1,0],[1,a],[0,a]];
+function turned(F,k){const o=[];for(let i=0;i<4;i++)o.push(F.img[(i+k)%4]);return {kind:F.kind,img:o,oriented:F.oriented}}
+const turnsOf=F=>F.oriented?[0]:[0,1,2,3];
+function cardQuad(F,aspect){const hm=solveH(srcOf(F.kind,aspect),F.img);return hm?[[0,0],[1,0],[1,aspect],[0,aspect]].map(([u,v])=>applyH(hm,u,v)):F.img}
+function rectify(g,w,h,F,W,aspect){const Hp=Math.round(W*aspect),hm=solveH(srcOf(F.kind,aspect),F.img);const o=new Float32Array(W*Hp);if(!hm)return {img:o,W,Hp};
   for(let j=0;j<Hp;j++){const v=(j+0.5)/W;for(let i=0;i<W;i++){const u=(i+0.5)/W;let [x,y]=applyH(hm,u,v);x-=0.5;y-=0.5;
     const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;const X0=Math.min(w-1,Math.max(0,x0)),X1=Math.min(w-1,Math.max(0,x0+1)),Y0=Math.min(h-1,Math.max(0,y0)),Y1=Math.min(h-1,Math.max(0,y0+1));
     o[j*W+i]=(g[Y0*w+X0]*(1-fx)+g[Y0*w+X1]*fx)*(1-fy)+(g[Y1*w+X0]*(1-fx)+g[Y1*w+X1]*fx)*fy}}
@@ -248,10 +252,10 @@ function inkVec(comp,W,view){const img=rasterSync(comp,W,{mode:"preview",view,co
   return unitVec(blur3(r,img.width,img.height))}
 function styleFor(kind,o){return validStyle(kind,o)?pickStyle(kind,o):{...STYLE_DEF[kind].defaults}}
 function compOfEntry(e){const s=e.styles||{};
-  if(e.type==="personal"){const sp=styleFor("personal",s.personal);return {comp:compile(personalScene(e.inputs),sp,sp),aspect:sp.cardAspect}}
+  if(e.type==="personal"){const sp=styleFor("personal",s.personal);return {comp:compile(personalScene(e.inputs),sp,sp,!!e.marks),aspect:sp.cardAspect}}
   const se=styleFor("event",s.event||e.style),sp=styleFor("personal",s.personal);const inp=e.inputs;
   const ev={date:inp.date,time:inp.time,layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})},people:(inp.people||[]).map(p=>({...p,env:p.env||[],dur:+p.dur||10}))};
-  return {comp:compile(eventScene(ev),se,sp),aspect:se.cardAspect,scene:eventScene(ev)}}
+  return {comp:compile(eventScene(ev),se,sp,!!e.marks),aspect:se.cardAspect,scene:eventScene(ev)}}
 let ARCHIVE=[],REFS=[],GENERIC=[],GLYPHS=[],ROSTER=new Map();
 async function buildRefs(onProgress){
   const refs=[];let i=0;
@@ -259,7 +263,7 @@ async function buildRefs(onProgress){
       refs.push({kind:e.type,entry:e,comp,scene,aspect,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
     if(++i%8===0){onProgress&&onProgress(i/ARCHIVE.length);await new Promise(r=>setTimeout(r,0))}}
   REFS=refs;
-  if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal);GENERIC.push({kind:"personal-generic",reg,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})});
+  if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){for(const mk of [true,false]){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal,mk);GENERIC.push({kind:"personal-generic",reg,marks:mk,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})})}
       if(reg%20===0)await new Promise(r=>setTimeout(r,0))}
     buildGlyphTemplates()}
   ROSTER=new Map();for(const e of ARCHIVE){if(e.type==="personal"&&e.inputs)addRoster(e.inputs.reg,e.inputs.name);if(e.type==="event")for(const p of (e.inputs.people||[]))addRoster(p.reg,p.name)}
@@ -280,13 +284,33 @@ function prepare(source){
   const g=grayOf(ctx.getImageData(0,0,w,h).data,w*h);const f=Math.max(1,Math.ceil(Math.max(w,h)/DETECT_MAX));const d=downsample(g,w,h,f);
   return {g,w,h,det:d,f}}
 function scanFrame(fr){
-  const det=detectCard(fr.det.g,fr.det.w,fr.det.h);if(det.fail)return {status:"nocard",message:det.fail};
-  const quad=det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]);
-  const bg=surroundLevel(fr,quad);
-  const cache=new Map();
-  const obs=(aspect,k,W)=>{const key=aspect.toFixed(3)+"|"+k+"|"+W;if(!cache.has(key)){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,orderedQuad(quad,k),W,aspect));cache.set(key,{vec:unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)),norm:r})}return cache.get(key)};
-  const sideRatio=quadAspect(quad);
-  const okK=aspect=>{const ks=[];for(let k=0;k<4;k++){if(Math.abs(aspect-1)<0.02){ks.push(k);continue}const q=orderedQuad(quad,k),top=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),side=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1]);if(side>=top)ks.push(k)}return ks};
+  const D=fr.det,frames=[];
+  const mk=findMarks(D.g,D.w,D.h);
+  if(mk)frames.push({kind:"marks",img:mk.pts.map(p=>[p[0]*fr.f,p[1]*fr.f]),oriented:mk.oriented,hidden:mk.hidden,alts:mk.alts&&mk.alts.map(a=>({hidden:a.hidden,img:a.pts.map(p=>[p[0]*fr.f,p[1]*fr.f])})),how:"corner marks "+mk.found+"/4"+(mk.oriented?", ring seen":"")});
+  let r=null;
+  for(let t=0;t<2;t++){
+    if(t===1){if(r&&(isFinalStatus(r.status)||r.status==="loose"))break;const det=detectCard(D.g,D.w,D.h);if(det.fail){if(!r)return {status:"nocard",message:mk?det.fail:"No card found. Fit the whole card in view, with its four corner marks."};break}
+      frames.push({kind:"corners",img:det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]),oriented:false,how:"card edge"})}
+    const F=frames[frames.length-1];if(!F)continue;const prev=r;r=matchFrame(fr,F);if(prev)r.tried=(prev.tried||[]).concat([{how:prev.how,status:prev.status,scores:prev.scores,score:prev.score}])}
+  return r}
+const isFinalStatus=s=>s==="event"||s==="personal";
+/* a mark under a finger: its place was guessed from the other three, which is off under perspective. Move just that corner to where the card pattern lines up best */
+function placeHidden(fr,F){
+  const all=REFS.concat(GENERIC),aspects=[...new Set(all.map(r=>r.aspect.toFixed(3)))];
+  const f=img=>{let best=-2;for(const k of turnsOf(F))for(const a of aspects){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,turned({...F,img},k),MATCH_W,+a)),v=unitVec(blur3(r.n.map(x=>1-x),r.W,r.Hp));
+      for(const ref of all)if(ref.aspect.toFixed(3)===a){const s=dot(ref.vec,v);if(s>best)best=s}}return best};
+  let q=F.img.map(p=>p.slice()),best=f(q),hi=F.hidden;
+  for(const a of F.alts||[]){const s=f(a.img);if(s>best){best=s;q=a.img.map(p=>p.slice());hi=a.hidden}}
+  let evals=1;const edge=Math.sqrt(Math.abs(polyArea(q)));let step=0.04*edge;
+  while(step>0.003*edge&&evals<60){let improved=false;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=q.map(p=>p.slice());t[hi][0]+=dx*step;t[hi][1]+=dy*step;const s=f(t);evals++;if(s>best){best=s;q=t;improved=true}}
+    if(!improved)step/=2}
+  return {...F,img:q,hidden:null,alts:null}}
+function matchFrame(fr,F){
+  if(F.hidden!=null&&(REFS.length||GENERIC.length))F=placeHidden(fr,F);
+  const quad=cardQuad(F,1),bg=surroundLevel(fr,quad),cache=new Map();
+  const obs=(aspect,k,W)=>{const key=aspect.toFixed(3)+"|"+k+"|"+W;if(!cache.has(key)){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),W,aspect));cache.set(key,{vec:unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)),norm:r})}return cache.get(key)};
+  const okK=aspect=>turnsOf(F).filter(k=>{if(Math.abs(aspect-1)<0.02)return true;const q=cardQuad(turned(F,k),aspect),top=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),side=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1]);return side>=top});
   const scoreRef=(ref,W)=>{let best=-2,bk=0;for(const k of okK(ref.aspect)){const s=dot(W===MATCH_W?ref.vec:ref.fine,obs(ref.aspect,k,W).vec);if(s>best){best=s;bk=k}}return {s:best,k:bk}};
   const ev=[],ps=[];
   for(const ref of REFS){const r=scoreRef(ref,MATCH_W);(ref.kind==="event"?ev:ps).push({ref,...r})}
@@ -295,19 +319,60 @@ function scanFrame(fr){
   /* second pass at a finer size for the closest events, so look-alike layouts are told apart by IDs and path widths */
   for(const c of ev.slice(0,6)){const ref=c.ref;if(!ref.fine){const n=(ref.entry.inputs.people||[]).length;ref.fine=inkVec(ref.comp,FINE_W,ALL_PRINTED(n))}Object.assign(c,scoreRef(ref,FINE_W),{fine:true})}
   ev.sort((a,b)=>(b.fine?1:0)-(a.fine?1:0)||b.s-a.s);
-  const base={quad,bg,sideRatio};
+  const base={quad,bg,how:F.how};
   const topE=ev[0],topP=ps[0];
   if(topE&&topE.s>=TH.event&&(!topP||topE.s>=topP.s-0.02)){
     /* events from the same date, time and head count share a seat layout: line each one up and compare the visible IDs themselves */
     const close=ev.filter(c=>c.fine&&c.s>=topE.s-0.06).slice(0,4);
-    for(const c of close){c.al=alignQuad(fr,orderedQuad(quad,c.k),c.ref);c.glyph=close.length>1?glyphAgreement(fr,c.al.quad,c.ref):0;c.total=c.al.score+0.5*c.glyph}
+    for(const c of close){c.al=alignFrame(fr,turned(F,c.k),c.ref);c.glyph=close.length>1?glyphAgreement(fr,c.al.frame,c.ref):0;c.total=c.al.score+0.5*c.glyph}
     close.sort((a,b)=>b.total-a.total);
     const second=close[1]&&close[1].total>close[0].total-TH.ambiguous?close[1]:null;
     return {...base,...eventResult(fr,close[0],second,bg)}}
   if(topP&&topP.s>=TH.personal)return {...base,...personalResult(topP,ps)};
-  const loose=readLooseEvent(fr,quad);if(loose)return {...base,...loose,bg};
+  const loose=readLooseEvent(fr,F);if(loose)return {...base,...loose};
   return {...base,status:"unknown",message:"A card is in view, but it doesn't match anything in the archive.",scores:{event:topE?topE.s:null,personal:topP?topP.s:null}}
 }
+/* ---------- corner marks: a dot in each corner, a ring at the top-left ---------- */
+function findMarks(g,w,h){
+  const lv=localLevels(g,w,h,Math.max(12,Math.round(Math.max(w,h)/40))),N=w*h,dark=new Uint8Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=lv.ink(x+0.5,y+0.5),b=lv.paper(x+0.5,y+0.5);dark[i]=b-a>0.08&&g[i]<a+(b-a)*0.5?1:0}
+  const lab=new Int32Array(N),st=new Int32Array(N);let cur=0;const C=[];
+  for(let s0=0;s0<N;s0++){if(!dark[s0]||lab[s0])continue;cur++;let sp=0,area=0,sx=0,sy=0,x0=1e9,y0=1e9,x1=-1,y1=-1;st[sp++]=s0;lab[s0]=cur;
+    while(sp){const p=st[--sp];area++;const x=p%w,y=(p/w)|0;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&dark[p-1]&&!lab[p-1]){lab[p-1]=cur;st[sp++]=p-1}if(x<w-1&&dark[p+1]&&!lab[p+1]){lab[p+1]=cur;st[sp++]=p+1}
+      if(y>0&&dark[p-w]&&!lab[p-w]){lab[p-w]=cur;st[sp++]=p-w}if(y<h-1&&dark[p+w]&&!lab[p+w]){lab[p+w]=cur;st[sp++]=p+w}}
+    if(area<6||area>0.004*N)continue;const bw=x1-x0+1,bh=y1-y0+1;if(Math.max(bw,bh)<4||Math.max(bw,bh)/Math.min(bw,bh)>1.7)continue;
+    const cx=sx/area+0.5,cy=sy/area+0.5,r=(bw+bh)/4,fill=area/(bw*bh),ci=Math.floor(cy)*w+Math.floor(cx);let ring;
+    if(lab[ci]===cur&&fill>0.6&&fill<0.95)ring=false;else if(lab[ci]!==cur&&!dark[ci]&&fill>0.3&&fill<0.78)ring=true;else continue;
+    /* a mark sits on paper: a circle just outside it is (almost) all light */
+    let out=0;for(let a=0;a<16;a++){const t=a/16*Math.PI*2,X=Math.floor(cx+Math.cos(t)*r*1.55),Y=Math.floor(cy+Math.sin(t)*r*1.55);if(X<0||Y<0||X>=w||Y>=h||dark[Y*w+X])out++}
+    if(out>3)continue;C.push({x:cx,y:cy,r,ring})}
+  findMarks.last=C;
+  if(C.length<3)return null;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),crs=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+  /* P runs TL, TR, BR, BL (clockwise on screen). Score how much it looks like the four marks of one card */
+  const evalQ=(P,used)=>{for(let i=0;i<4;i++)if(crs(P[i],P[(i+1)%4],P[(i+2)%4])<=0)return null;
+    const sd=[0,1,2,3].map(i=>dist(P[i],P[(i+1)%4]));if(Math.min(...sd)/Math.max(...sd)<0.4)return null;
+    const d02=dist(P[0],P[2]),d13=dist(P[1],P[3]),e=Math.hypot(P[0].x+P[2].x-P[1].x-P[3].x,P[0].y+P[2].y-P[1].y-P[3].y)/((d02+d13)/2);if(e>0.3)return null;
+    const rs=used.map(c=>c.ring?c.r*0.77:c.r);if(Math.max(...rs)/Math.min(...rs)>1.9)return null;const per=(sd[0]+sd[1]+sd[2]+sd[3])/4/(rs.reduce((a,b)=>a+b,0)/rs.length);if(per<22||per>80)return null;
+    return e};
+  let best=null;const hyp=[];const take=(P,used,oriented)=>{const e=evalQ(P,used);if(e==null)return;const sc=e+0.12*(4-used.length)-(oriented?0.05:0),h={sc,P,oriented,found:used.length};hyp.push(h);if(!best||sc<best.sc)best=h};
+  const fourth=(a,b,c)=>({x:a.x+c.x-b.x,y:a.y+c.y-b.y,r:b.r,h:true});/* point opposite b in the parallelogram a-b-c */
+  const rings=C.filter(c=>c.ring).slice(0,6),dots=C.filter(c=>!c.ring).sort((a,b)=>b.r-a.r).slice(0,14);
+  for(const R of rings){const ds=dots.filter(d=>{const q=d.r/(R.r*0.77),L=dist(R,d)/R.r;return q>0.5&&q<1.9&&L>15&&L<90});
+    for(let i=0;i<ds.length;i++)for(let j=i+1;j<ds.length;j++){
+      for(let k=j+1;k<ds.length;k++){const tri=[ds[i],ds[j],ds[k]].sort((a,b)=>dist(R,a)-dist(R,b));const opp=tri[2];let a=tri[0],b=tri[1];if(crs(R,a,b)<0)[a,b]=[b,a];take([R,a,opp,b],[R,ds[i],ds[j],ds[k]],true)}
+      /* one dot hidden: try each place for the two we see */
+      const a=ds[i],b=ds[j];for(const [x,y] of [[a,b],[b,a]]){take([R,x,fourth(x,R,y),y],[R,a,b],true);take([R,x,y,fourth(R,x,y)],[R,a,b],true);take([R,fourth(R,y,x),x,y],[R,a,b],true)}}}
+  if(!best||best.found<4){const cw=P=>{const mx=P.reduce((s,p)=>s+p.x,0)/P.length,my=P.reduce((s,p)=>s+p.y,0)/P.length;return P.slice().sort((a,b)=>Math.atan2(a.y-my,a.x-mx)-Math.atan2(b.y-my,b.x-mx))};
+    const all=dots.concat(rings);
+    for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)for(let k=j+1;k<all.length;k++){const t=[all[i],all[j],all[k]];
+      for(let l=k+1;l<all.length;l++)take(cw(t.concat([all[l]])),t.concat([all[l]]),false);
+      if(!best)for(let m=0;m<3;m++){const B=t[m],o=t.filter((_,q)=>q!==m);const P=cw([o[0],B,o[1],fourth(o[0],B,o[1])]);take(P,t,false)}}}
+  if(!best)return null;const out=h=>{const hi=h.P.findIndex(p=>p.h);return {pts:h.P.map(p=>[p.x,p.y]),hidden:hi>=0?hi:null}};
+  /* with a mark hidden, three marks can complete into more than one tidy card; keep the near-ties and let the pattern pick */
+  const alts=best.found<4?hyp.filter(h=>h.found===best.found&&h.oriented===best.oriented&&h.sc<=best.sc+0.08).sort((a,b)=>a.sc-b.sc).slice(0,6).map(out):null;
+  return {...out(best),oriented:best.oriented,found:best.found,alts}}
 const TH={event:0.62,personal:0.72,present:0.5,ambiguous:0.025};
 function quadAspect(q){const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const a=(d(q[0],q[1])+d(q[2],q[3]))/2,b=(d(q[1],q[2])+d(q[3],q[0]))/2;return Math.max(a,b)/Math.min(a,b)}
 /* brightness of the surface just outside the card: a bright surface shows through empty holes and looks like a filled ID */
@@ -315,16 +380,16 @@ function surroundLevel(fr,quad){const cx=quad.reduce((s,p)=>s+p[0],0)/4,cy=quad.
   for(let i=0;i<4;i++){const a=quad[i],b=quad[(i+1)%4];for(let t=0.1;t<=0.9;t+=0.1){const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;const X=Math.round(cx+(x-cx)*1.08),Y=Math.round(cy+(y-cy)*1.08);
     if(X>=0&&Y>=0&&X<fr.w&&Y<fr.h){s+=fr.g[Y*fr.w+X];n++}}}return n?s/n:null}
 /* nudge the four corners until the photo lines up with the redrawn pattern as closely as possible */
-function alignQuad(fr,q0,ref){
+function alignFrame(fr,F0,ref){
   const AW=128;if(!ref.alignVec)ref.alignVec=inkVec(ref.comp,AW,ref.kind==="event"?ALL_PRINTED((ref.entry.inputs.people||[]).length):{printed:new Set(),holes:new Set()});
-  const f=q=>{const r=normalizeCard(rectify(fr.g,fr.w,fr.h,q,AW,ref.aspect));return dot(ref.alignVec,unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)))};
-  let q=q0.map(p=>p.slice()),best=f(q),evals=1;const edge=Math.sqrt(Math.abs(polyArea(q)));let step=0.008*edge;
+  const f=img=>{const r=normalizeCard(rectify(fr.g,fr.w,fr.h,{kind:F0.kind,img},AW,ref.aspect));return dot(ref.alignVec,unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)))};
+  let q=F0.img.map(p=>p.slice()),best=f(q),evals=1;const edge=Math.sqrt(Math.abs(polyArea(q)));let step=0.008*edge;
   while(step>0.0012*edge&&evals<180){let improved=false;
     for(let c=0;c<4;c++)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=q.map(p=>p.slice());t[c][0]+=dx*step;t[c][1]+=dy*step;const s=f(t);evals++;if(s>best){best=s;q=t;improved=true}}
     if(!improved)step/=2}
-  return {quad:q,score:best}}
+  return {frame:{kind:F0.kind,img:q,oriented:true},score:best}}
 /* how well the bright shapes inside the slots match this event's ID shapes (slots showing only dark are skipped) */
-function glyphAgreement(fr,q,ref){const W=320,norm=normalizeCard(rectify(fr.g,fr.w,fr.h,q,W,ref.aspect)),px=1/W;let sum=0,n=0;
+function glyphAgreement(fr,F,ref){const W=320,norm=normalizeCard(rectify(fr.g,fr.w,fr.h,F,W,ref.aspect)),px=1/W;let sum=0,n=0;
   for(const d of ref.comp.ids){const a=[],b=[];const x0=Math.max(0,Math.floor((d.x-d.S*1.1)*W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S*1.1)*W)),y0=Math.max(0,Math.floor((d.y-d.S*1.1)*W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S*1.1)*W));
     for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;a.push(norm.n[j*norm.W+i]);b.push(idField(d,x,y)<0?1:0)}
     let m=0;for(const v of a)m+=v;m/=a.length;let sd=0;for(const v of a)sd+=(v-m)*(v-m);sd=Math.sqrt(sd/a.length);if(sd<0.15)continue;
@@ -332,16 +397,19 @@ function glyphAgreement(fr,q,ref){const W=320,norm=normalizeCard(rectify(fr.g,fr
   return n?sum/n:0}
 function eventResult(fr,top,second,bg){
   const ref=top.ref,e=ref.entry,comp=ref.comp,al=top.al;
-  const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,al.quad,HI_W,ref.aspect));
+  const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,al.frame,HI_W,ref.aspect));
+  /* an empty hole shows the surface: judge each ID halfway between how bright the surface looks and a white ID */
+  const bgN=bg==null?0:clamp01((bg-norm.ink)/Math.max(0.05,norm.paper-norm.ink)),cutoff=Math.max(TH.present,(1+bgN)/2);
   const px=1/HI_W,slots=[];
   /* a filled ID is bright; an empty hole shows the dark surface. Use the brighter half of the ID's pixels so a slight misalignment doesn't hide a thin ID */
   for(const d of comp.ids){const vals=[];const x0=Math.max(0,Math.floor((d.x-d.S)*HI_W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S)*HI_W)),y0=Math.max(0,Math.floor((d.y-d.S)*HI_W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S)*HI_W));
     for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;if(idField(d,x,y)<-0.5*px)vals.push(norm.n[j*norm.W+i])}
     vals.sort((a,b)=>b-a);const half=vals.slice(0,Math.max(1,Math.ceil(vals.length/2)));const v=vals.length?half.reduce((s,x)=>s+x,0)/half.length:0;
-    slots.push({owner:d.owner,fill:v,present:v>=TH.present,x:d.x,y:d.y,S:d.S})}
+    slots.push({owner:d.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}
   const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
-  const amb=second&&second.ref.entry!==e?second:null;
-  const brightBg=bg!=null&&bg>norm.ink+0.55*(norm.paper-norm.ink);
+  const amb=second&&second.ref.entry!==e?{title:second.ref.entry.title||"another event"}:null;
+  /* on a light surface an empty hole looks just like a filled ID, so who is here can't be read */
+  const brightBg=bgN>0.62;if(brightBg){people.forEach(p=>p.present=null);slots.forEach(s=>s.present=null)}
   return {status:"event",entry:e,k:top.k,score:Math.max(top.s,al.score),people,slots,norm,ambiguous:amb,brightBg,noSlots:!comp.ids.length}}
 function personalResult(top,ps){
   const regs=new Map();for(const c of ps){const reg=c.ref.kind==="personal-generic"?c.ref.reg:Math.round(+c.ref.entry.inputs.reg);if(c.s<top.s-0.03)break;if(!regs.has(reg))regs.set(reg,c.s)}
@@ -349,12 +417,12 @@ function personalResult(top,ps){
   const known=cands.filter(c=>c.names.length);if(known.length)cands=known;
   return {status:"personal",cands,score:top.s}}
 /* Cards that are not in the archive: find visible white IDs on the 5x5 grid and read their registration numbers */
-function readLooseEvent(fr,quad){
-  const st=ST.event,g=5,sp=(1-2*st.gridMargin)/(g-1),H=st.cardAspect,oy=(H-(g-1)*sp)/2,R=st.nodeRadius*sp,S=R*st.slotScale*st.idRatio;
+function readLooseEvent(fr,F){
+  const st=ST.event,g=5,sp0=(1-2*st.gridMargin)/(g-1),sp=F.kind==="marks"?sp0*markFit(st,g,st.cardAspect,sp0):sp0,H=st.cardAspect,oy=(H-(g-1)*sp)/2,R=st.nodeRadius*sp,S=R*st.slotScale*st.idRatio;
   const byK=[];
-  for(let k=0;k<4;k++){const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,orderedQuad(quad,k),HI_W,H));const at=(x,y)=>{const i=Math.round(x*HI_W-0.5),j=Math.round(y*HI_W-0.5);return i<0||j<0||i>=norm.W||j>=norm.Hp?1:norm.n[j*norm.W+i]};
+  for(const k of turnsOf(F)){const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),HI_W,H));const at=(x,y)=>{const i=Math.round(x*HI_W-0.5),j=Math.round(y*HI_W-0.5);return i<0||j<0||i>=norm.W||j>=norm.Hp?1:norm.n[j*norm.W+i]};
     const found=[];
-    for(let r=0;r<g;r++)for(let c=0;c<g;c++){const cx=st.gridMargin+c*sp,cy=oy+r*sp;
+    for(let r=0;r<g;r++)for(let c=0;c<g;c++){const cx=(1-(g-1)*sp)/2+c*sp,cy=oy+r*sp;
       let ring=0,rn=0;for(let a=0;a<24;a++){const t=a/24*Math.PI*2;for(const rr of [1.25,1.45]){ring+=at(cx+Math.cos(t)*S*rr,cy+Math.sin(t)*S*rr);rn++}}ring/=rn;if(ring>0.3)continue;
       const patch=new Uint8Array(GT*GT);let bright=0,inside=0;
       for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;const v=at(cx+a*S,cy+b*S)>0.5?1:0;patch[j*GT+i]=v;if(a*a+b*b<1){inside++;bright+=v}}
@@ -426,17 +494,17 @@ function fmtTime(t){if(!t)return "";const [h,m]=t.split(":").map(Number);if(isNa
 function fmtDate(d){if(!d)return "";const x=new Date(d+"T00:00:00");return isNaN(x)?d:x.toLocaleDateString([], {year:"numeric",month:"long",day:"numeric"})}
 function renderResult(r){const box=$("result");box.hidden=false;let h="";
   if(r.status==="event"){const e=r.entry,inp=e.inputs,ps=r.people,here=ps.filter(p=>p.present),n=ps.length;
-    let mode;if(r.noSlots)mode="This card was made without ID slots, so it can't show who is here.";
+    let mode;if(r.brightBg)mode="Event found. Who is here can't be read on a light surface.";else if(r.noSlots)mode="This card was made without ID slots, so it can't show who is here.";
     else if(here.length===n)mode="Everyone is here. All "+n+" voices are unlocked.";
     else if(here.length===1)mode="Remembering alone: this is "+escapeHtml(here[0].name)+"'s card. Only their voice is unlocked.";
     else if(here.length===0)mode="No IDs are filled. Check that the card lies on a dark surface and the whole card is in view.";
     else mode="Remembering together: "+here.length+" of "+n+" people are here. Their voices are unlocked.";
     h+='<h2>Event card</h2><p class="title">'+escapeHtml(fmtDate(inp.date))+(inp.time?" · "+escapeHtml(fmtTime(inp.time)):"")+'</p><p class="mode">'+mode+'</p>';
-    if(r.brightBg)h+='<p class="warn">The surface under the card is bright. Empty holes can look filled, so people who aren\'t here may show as here. Scan on a dark surface.</p>';
-    if(r.ambiguous)h+='<p class="warn">This card looks almost the same as "'+escapeHtml(r.ambiguous.ref.entry.title||"another event")+'". Hold the camera steady and scan again to be sure.</p>';
+    if(r.brightBg)h+='<p class="warn">The card lies on a light surface, where empty holes look the same as filled IDs. Put it on something dark to see who is here.</p>';
+    if(r.ambiguous)h+='<p class="warn">This card looks almost the same as "'+escapeHtml(r.ambiguous.title)+'". Hold the camera steady and scan again to be sure.</p>';
     h+='<div class="people">';
     ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+' · '+escapeHtml(p.dur)+' s recording</div></div>'+
-      '<span class="badge '+(pres?'here':'away')+'">'+(pres===null?'no slot':pres?'here':'not here')+'</span>'+
+      '<span class="badge '+(pres?'here':'away')+'">'+(pres===null?(r.brightBg?'unknown':'no slot'):pres?'here':'not here')+'</span>'+
       (pres&&p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)?'<audio controls preload="none" src="'+escapeHtml(p.audio)+'"></audio>':'')+'</div>'});
     h+='</div>';
     const unlocked=here.filter(p=>p.audio);
@@ -459,11 +527,11 @@ function showDebug(r){const c=$("dbgRect"),ctx=c.getContext("2d");ctx.clearRect(
   if(r.norm){const n=r.norm,img=ctx.createImageData(n.W,n.Hp);for(let i=0;i<n.n.length;i++){const v=n.n[i]*255;img.data[4*i]=img.data[4*i+1]=img.data[4*i+2]=v;img.data[4*i+3]=255}
     const tmp=document.createElement("canvas");tmp.width=n.W;tmp.height=n.Hp;tmp.getContext("2d").putImageData(img,0,0);c.height=Math.round(c.width*n.Hp/n.W);ctx.drawImage(tmp,0,0,c.width,c.height);
     const k=c.width;(r.slots||[]).forEach(s=>{ctx.strokeStyle=s.present?"#7BC79A":"#F08A80";ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.x*k,s.y*k,s.S*k*1.2,0,Math.PI*2);ctx.stroke()})}
-  t+="status: "+r.status+"\n";if(r.score!=null)t+="match: "+r.score.toFixed(3)+"\n";if(r.k!=null)t+="turn: "+r.k+"\n";if(r.norm)t+="contrast: "+r.norm.contrast.toFixed(2)+"\n";if(r.bg!=null)t+="surface: "+r.bg.toFixed(2)+"\n";
+  t+="status: "+r.status+"\n";if(r.how)t+="found by: "+r.how+"\n";if(r.score!=null)t+="match: "+r.score.toFixed(3)+"\n";if(r.k!=null)t+="turn: "+r.k+"\n";if(r.norm)t+="contrast: "+r.norm.contrast.toFixed(2)+"\n";if(r.bg!=null)t+="surface: "+r.bg.toFixed(2)+"\n";
   if(r.slots)t+="ID fill: "+r.slots.map(s=>s.fill.toFixed(2)).join(" ")+"\n";if(r.scores)t+="best event "+(r.scores.event??"–")+" / personal "+(r.scores.personal??"–")+"\n";
   $("dbgText").textContent=t}
 
-window.TQRScan={scanImage:src=>{const fr=prepare(src);return fr?scanFrame(fr):null},loadArchive,setArchive:async a=>{try{localStorage.setItem(ARCH_SCAN_KEY,JSON.stringify(a))}catch(e){}await loadArchive()},TH,
+window.TQRScan={scanImage:src=>{const fr=prepare(src);return fr?scanFrame(fr):null},marks:src=>{const fr=prepare(src);const m=findMarks(fr.det.g,fr.det.w,fr.det.h);return {m,cands:findMarks.last,f:fr.f}},loadArchive,setArchive:async a=>{try{localStorage.setItem(ARCH_SCAN_KEY,JSON.stringify(a))}catch(e){}await loadArchive()},TH,
   core:{compile,eventScene,personalScene,rasterSync,simVoice,ST,solveH,applyH}};
 loadArchive();
 </script>
