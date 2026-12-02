@@ -83,9 +83,11 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
   </div>
   <div class="row">
     <button class="btn primary" id="camBtn">Start camera</button>
-    <span class="btn">Scan a photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Scan a photo"></span>
+    <button class="btn" id="torchBtn" hidden aria-pressed="false">Light</button>
+    <span class="btn" id="photoBtn">Take or choose a photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Take or choose a photo"></span>
     <button class="btn" id="againBtn" hidden>Scan again</button>
   </div>
+  <p class="note" id="secureNote" hidden>The live camera only opens on a secure (https) link. Taking a photo works anywhere and opens the camera on a phone.</p>
   <p class="status" id="status" role="status" aria-live="polite"></p>
 
   <section class="panel" id="result" hidden aria-live="polite"></section>
@@ -679,15 +681,26 @@ let stream=null,loopT=null,lastFrame=null,busy=false,streak={key:null,n:0};
 const video=$("video"),photo=$("photo"),overlay=$("overlay");
 function setStatus(t){$("status").textContent=t}
 async function startCamera(){
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus("This browser can't open the camera here. Use Scan a photo instead.");return}
+  if(!window.isSecureContext){setStatus("The live camera needs a secure (https) link. Take a photo instead.");return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus("This browser can't open the camera here. Take a photo instead.");return}
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false})}
-  catch(e){setStatus(e&&e.name==="NotAllowedError"?"Camera access was blocked. Allow it in the browser settings, or use Scan a photo.":"Couldn't open the camera. Use Scan a photo instead.");return}
+  catch(e){const n=e&&e.name;setStatus(n==="NotAllowedError"?"Camera access was blocked. Allow it in the browser settings, or take a photo.":n==="NotFoundError"||n==="OverconstrainedError"?"No camera found. Take or choose a photo instead.":n==="NotReadableError"?"Another app is using the camera. Close it, or take a photo.":"Couldn't open the camera. Take a photo instead.");return}
+  const track=stream.getVideoTracks()[0],caps=track&&track.getCapabilities?track.getCapabilities():{};
+  if(caps.focusMode&&caps.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{});
+  torchOn=false;$("torchBtn").hidden=!caps.torch;$("torchBtn").setAttribute("aria-pressed","false");
   video.srcObject=stream;video.hidden=false;photo.hidden=true;$("viewerEmpty").hidden=true;$("hint").hidden=false;await video.play().catch(()=>{});
   $("camBtn").textContent="Stop camera";$("againBtn").hidden=true;$("result").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}
-function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("hint").hidden=true}
+function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("hint").hidden=true;$("torchBtn").hidden=true}
+let torchOn=false,resumeCam=false;
+$("torchBtn").onclick=()=>{const t=stream&&stream.getVideoTracks()[0];if(!t)return;torchOn=!torchOn;t.applyConstraints({advanced:[{torch:torchOn}]}).then(()=>$("torchBtn").setAttribute("aria-pressed",String(torchOn))).catch(()=>{torchOn=false})};
+/* let go of the camera while the page is in the background, pick it up again on return */
+document.addEventListener("visibilitychange",()=>{if(document.hidden){resumeCam=!!stream&&!!loopT;if(stream)stopCamera()}else if(resumeCam){resumeCam=false;startCamera()}});
+if(!window.isSecureContext){$("camBtn").hidden=true;$("secureNote").hidden=false;$("photoBtn").classList.add("primary");$("viewerEmpty").textContent="Place the card on a dark surface, then take a photo of it."}
 $("camBtn").onclick=()=>stream?stopCamera():startCamera();
 $("againBtn").onclick=()=>{$("result").hidden=true;clearOverlay();if(stream){$("againBtn").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}else startCamera()};
-function tick(){loopT=setTimeout(()=>{if(!stream)return;const fr=prepare(video);if(fr){const r=runScan(fr,true);if(r&&isFinal(r)){const key=resultKey(r);streak=streak.key===key?{key,n:streak.n+1}:{key,n:1};if(streak.n>=2||(r.status==="event"&&r.score>0.93&&!r.ambiguous)){$("againBtn").hidden=false;setStatus("Card read. Scan again to read another.");return}}else streak={key:null,n:0}}tick()},250)}
+/* pace the scans by how long one takes, so a slow phone keeps the preview smooth */
+let scanMs=300;
+function tick(){loopT=setTimeout(()=>{if(!stream)return;if(video.readyState<2){tick();return}const t0=performance.now();const fr=prepare(video);if(fr){const r=runScan(fr,true);scanMs=0.7*scanMs+0.3*(performance.now()-t0);if(r&&isFinal(r)){const key=resultKey(r);streak=streak.key===key?{key,n:streak.n+1}:{key,n:1};if(streak.n>=2||(r.status==="event"&&r.score>0.93&&!r.ambiguous)){if(navigator.vibrate)navigator.vibrate(60);$("againBtn").hidden=false;loopT=null;setStatus("Card read. Scan again to read another.");return}}else streak={key:null,n:0}}tick()},Math.max(120,Math.min(1200,scanMs)))}
 const isFinal=r=>r.status==="event"||r.status==="personal";
 const resultKey=r=>r.status==="event"?"e|"+r.entry.createdAt+"|"+r.entry.title+"|"+r.people.map(p=>p.present?1:0).join(""):"p|"+r.cands.map(c=>c.reg).join(",");
 $("photoIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f)return;stopCamera();video.hidden=true;
