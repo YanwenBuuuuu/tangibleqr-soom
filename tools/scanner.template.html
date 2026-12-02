@@ -126,12 +126,42 @@ function otsu(vals,mask){const hist=new Float64Array(256);let n=0;
   let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=-1,t=128;
   for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;t=i}}
   return (t+0.5)/255}
+/* Local light levels, after jsQR's block binarizer: each block that holds both ink and paper gives its own ink and paper
+   brightness; plain blocks borrow from their neighbours. Shadows and uneven light then don't flip paper into "dark". */
+function localLevels(img,W,H,bs,mask){
+  const bx=Math.max(1,Math.ceil(W/bs)),by=Math.max(1,Math.ceil(H/bs)),nb=bx*by,NB=32;
+  const pct=(h,n,q)=>{let c=0;for(let i=0;i<h.length;i++){c+=h[i];if(c>=q*n)return (i+0.5)/h.length}return 1};
+  const gh=new Float64Array(64);let gn=0;for(let i=0;i<img.length;i++){if(mask&&!mask[i])continue;gh[Math.min(63,Math.max(0,img[i]*64|0))]++;gn++}
+  const gLo=pct(gh,gn,0.05),gHi=pct(gh,gn,0.95),minR=Math.max(0.06,0.3*(gHi-gLo));
+  const ink=new Float32Array(nb).fill(NaN),pap=new Float32Array(nb).fill(NaN),mean=new Float32Array(nb).fill(NaN),h=new Float64Array(NB);
+  for(let b=0;b<nb;b++){const X0=(b%bx)*bs,Y0=((b/bx)|0)*bs,X1=Math.min(W,X0+bs),Y1=Math.min(H,Y0+bs);h.fill(0);let n=0,s=0;
+    for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;if(mask&&!mask[i])continue;const v=img[i];h[Math.min(NB-1,Math.max(0,v*NB|0))]++;n++;s+=v}
+    if(n<(X1-X0)*(Y1-Y0)*0.25)continue;mean[b]=s/n;const lo=pct(h,n,0.1),hi=pct(h,n,0.9);
+    /* ink is about a tenth as bright as paper; a shadow only dims paper by half or so. A block whose dark side is still fairly bright is a shadow edge, not ink */
+    if(hi-lo<minR||lo>0.33*hi+0.02)continue;
+    const t=(lo+hi)/2;let si=0,ni=0,sp=0,np=0;
+    for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;if(mask&&!mask[i])continue;const v=img[i];if(v<t){si+=v;ni++}else{sp+=v;np++}}
+    if(ni&&np){ink[b]=si/ni;pap[b]=sp/np}}
+  const fill=(F,dflt)=>{for(let it=0;it<bx+by;it++){let miss=0;const N=F.slice();
+      for(let b=0;b<nb;b++){if(!isNaN(F[b]))continue;const x=b%bx,y=(b/bx)|0;let s=0,c=0;
+        for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=bx||yy>=by)continue;const v=F[yy*bx+xx];if(!isNaN(v)){s+=v;c++}}
+        if(c)N[b]=s/c;else miss++}
+      F.set(N);if(!miss)break}
+    for(let b=0;b<nb;b++)if(isNaN(F[b]))F[b]=dflt};
+  const mixed=ink.map(v=>isNaN(v)?0:1);fill(ink,gLo);fill(pap,gHi);
+  for(let b=0;b<nb;b++){if(mixed[b]||isNaN(mean[b]))continue;const m=Math.max(0.02,mean[b]),dp=Math.abs(Math.log(m/Math.max(0.02,pap[b]))),di=Math.abs(Math.log(m/Math.max(0.02,ink[b])));if(dp<di)pap[b]=m;else ink[b]=m}
+  const smooth=F=>{const o=new Float32Array(nb);for(let b=0;b<nb;b++){const x=b%bx,y=(b/bx)|0;let s=0,c=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=bx||yy>=by)continue;s+=F[yy*bx+xx];c++}o[b]=s/c}return o};
+  const I=smooth(ink),P=smooth(pap);
+  const at=(F,x,y)=>{let fx=x/bs-0.5,fy=y/bs-0.5;fx=Math.max(0,Math.min(bx-1,fx));fy=Math.max(0,Math.min(by-1,fy));const x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(bx-1,x0+1),y1=Math.min(by-1,y0+1),ax=fx-x0,ay=fy-y0;
+    return (F[y0*bx+x0]*(1-ax)+F[y0*bx+x1]*ax)*(1-ay)+(F[y1*bx+x0]*(1-ax)+F[y1*bx+x1]*ax)*ay};
+  return {ink:(x,y)=>at(I,x,y),paper:(x,y)=>at(P,x,y),gLo,gHi}}
 function downsample(g,w,h,f){if(f===1)return {g,w,h};const W=Math.floor(w/f),H=Math.floor(h/f),o=new Float32Array(W*H),k=f*f;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0;for(let j=0;j<f;j++){const r=(y*f+j)*w+x*f;for(let i=0;i<f;i++)s+=g[r+i]}o[y*W+x]=s/k}return {g:o,w:W,h:H}}
 
 /* ---------- card detection: bright paper on a darker surface ---------- */
 function detectCard(g,w,h){
-  const t=otsu(g);const bin=new Uint8Array(w*h);for(let i=0;i<w*h;i++)bin[i]=g[i]>t?1:0;
+  const t=otsu(g),lv=localLevels(g,w,h,Math.max(12,Math.round(Math.max(w,h)/40)));const bin=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=lv.ink(x+0.5,y+0.5),b=lv.paper(x+0.5,y+0.5);bin[i]=b-a>0.05&&g[i]>(a+b)/2?1:0}
   const lab=new Int32Array(w*h),stack=new Int32Array(w*h);let cur=0,best=null;const comps=[];
   for(let s=0;s<w*h;s++){if(!bin[s]||lab[s])continue;cur++;let sp=0,size=0,touch=0,sx=0,sy=0;stack[sp++]=s;lab[s]=cur;
     while(sp){const p=stack[--sp];size++;const x=p%w,y=(p/w)|0;sx+=x;sy+=y;if(x===0||y===0||x===w-1||y===h-1)touch++;
@@ -145,11 +175,14 @@ function detectCard(g,w,h){
   /* the pattern can reach close to the card edge and cut the paper into pieces: gather the pieces that sit around the main one */
   const edgePts=sel=>{const pts=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x,L=lab[p];if(!L||!sel.has(L))continue;
     if(x===0||y===0||x===w-1||y===h-1||lab[p-1]!==L||lab[p+1]!==L||lab[p-w]!==L||lab[p+w]!==L)pts.push([x+0.5,y+0.5])}return pts};
-  const mainHull=convexHull(edgePts(new Set([best.label])));if(mainHull.length<3)return {fail:"No card found."};
-  const mcx=mainHull.reduce((s,p)=>s+p[0],0)/mainHull.length,mcy=mainHull.reduce((s,p)=>s+p[1],0)/mainHull.length;
-  const grown=mainHull.map(p=>[mcx+(p[0]-mcx)*1.45,mcy+(p[1]-mcy)*1.45]);
-  const sel=new Set([best.label]);let size=best.size;
-  for(const c of comps){if(c===best||c.size<0.0015*w*h||c.touch>0)continue;if(inPoly(grown,c.cx,c.cy)){sel.add(c.label);size+=c.size}}
+  /* a shadow edge across the card can also split the paper: keep adding pieces that touch or nearly touch what is gathered so far */
+  const cands=comps.filter(c=>c!==best&&c.size>=0.0015*w*h&&c.touch===0),cl=new Set(cands.map(c=>c.label)),cpts=new Map();
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){const L=lab[y*w+x];if(L&&cl.has(L)){if(!cpts.has(L))cpts.set(L,[]);cpts.get(L).push([x,y])}}
+  const sel=new Set([best.label]);let size=best.size,pad=0.02*Math.hypot(w,h);
+  for(let round=0;round<4;round++){const hl=convexHull(edgePts(sel));if(hl.length<3)break;const mx=hl.reduce((s,p)=>s+p[0],0)/hl.length,my=hl.reduce((s,p)=>s+p[1],0)/hl.length;
+    const grown=hl.map(p=>{const d=Math.hypot(p[0]-mx,p[1]-my)||1;return [p[0]+(p[0]-mx)/d*pad,p[1]+(p[1]-my)/d*pad]});let added=false;
+    for(const c of cands){if(sel.has(c.label))continue;const P=cpts.get(c.label)||[];if(P.some(p=>inPoly(grown,p[0],p[1]))){sel.add(c.label);size+=c.size;added=true}}
+    if(!added)break}
   const pts=edgePts(sel);const hull=convexHull(pts);if(hull.length<4)return {fail:"No card found."};
   let quad=simplifyHull(hull,4);quad=refineQuad(quad,pts);
   const area=Math.abs(polyArea(quad));if(!(area>0.01*w*h))return {fail:"No card found."};
@@ -200,8 +233,9 @@ function rectify(g,w,h,quad,W,aspect){const Hp=Math.round(W*aspect),hm=solveH([[
 function normalizeCard(r){const {img,W,Hp}=r,m=new Uint8Array(W*Hp),b=Math.round(W*0.05);
   for(let j=b;j<Hp-b;j++)for(let i=b;i<W-b;i++)m[j*W+i]=1;
   const t=otsu(img,m);let si=0,ni=0,sp=0,np=0;for(let k=0;k<img.length;k++){if(!m[k])continue;if(img[k]<t){si+=img[k];ni++}else{sp+=img[k];np++}}
-  const ink=ni?si/ni:0,paper=np?sp/np:1,span=Math.max(0.02,paper-ink),n=new Float32Array(img.length);
-  for(let k=0;k<img.length;k++)n[k]=clamp01((img[k]-ink)/span);
+  const ink=ni?si/ni:0,paper=np?sp/np:1,n=new Float32Array(img.length);
+  const lv=localLevels(img,W,Hp,Math.max(6,Math.round(W/10)),m);
+  for(let j=0;j<Hp;j++)for(let i=0;i<W;i++){const k=j*W+i,a=lv.ink(i+0.5,j+0.5),p=lv.paper(i+0.5,j+0.5);n[k]=clamp01((img[k]-a)/Math.max(0.06,p-a))}
   return {n,W,Hp,ink,paper,contrast:paper-ink,inkShare:ni/Math.max(1,ni+np)}}
 function blur3(a,W,H){const o=new Float32Array(a.length);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,c=0;for(let j=-1;j<=1;j++){const yy=y+j;if(yy<0||yy>=H)continue;for(let i=-1;i<=1;i++){const xx=x+i;if(xx<0||xx>=W)continue;s+=a[yy*W+xx];c++}}o[y*W+x]=s/c}return o}
 function unitVec(a){let m=0;for(const v of a)m+=v;m/=a.length;const o=new Float32Array(a.length);let s=0;for(let i=0;i<a.length;i++){o[i]=a[i]-m;s+=o[i]*o[i]}s=Math.sqrt(s)||1;for(let i=0;i<o.length;i++)o[i]/=s;return o}
