@@ -87,6 +87,13 @@ input,textarea{width:100%;font:400 16px/1.4 var(--ui);padding:13px 14px;border:1
 input:focus,textarea:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 1px var(--ink)}
 textarea{resize:vertical}
 .err{font-weight:600;font-size:14px;margin:10px 0 0;min-height:1px}
+.landing{position:relative;isolation:isolate}
+.landing>*:not(.lp-art){position:relative;z-index:1}
+.lp-art{position:absolute;z-index:0;top:-6px;bottom:-40px;left:calc(-1*max(22px,env(safe-area-inset-left,0px)));right:calc(-1*max(22px,env(safe-area-inset-left,0px)));pointer-events:none;overflow:hidden}
+.lp-art svg{display:block;width:100%;height:100%}
+.lp-art .ln path{fill:none;stroke-width:.7;vector-effect:non-scaling-stroke}
+.lp-art .ln{transform-box:fill-box;transform-origin:center;animation:inkspread 2.6s cubic-bezier(.2,.7,.2,1) both}
+@keyframes inkspread{from{transform:scale(.86);opacity:0}to{transform:none;opacity:1}}
 .welcome{min-height:100%;display:grid;align-content:center;justify-items:center;text-align:center;padding:12px 0 24px}
 .welcome .hero{width:min(66%,250px);aspect-ratio:1;display:block;margin-bottom:6px}
 .welcome .hero.sm{width:min(48%,170px)}
@@ -546,8 +553,12 @@ function coverSVG(ev){const c=CAT[ev.code],list=sorted(ev);
 
 /* ================= screens ================= */
 function heroSVG(small){return `<svg class="hero${small?' sm':''}" viewBox="0 0 300 300" aria-hidden="true"><g transform="translate(0 0) scale(3)"><path class="ink" d="${gpath(brandSeed)}" fill="${INK}" fill-rule="evenodd"/></g></svg>`}
+/* landing artwork: soft topography in the CHI palette, kept to the edges so the logo stays clear */
+function landingArt(){const pal=CAT.CHI27.pal,pools=[['p3',-6,150,150,pal[0],.2],['p7',372,96,120,pal[1],.5],['p12',350,430,84,pal[4],1],['p5',-14,690,140,pal[2],.35],['p9',356,760,170,pal[3],.75],['p16',150,860,96,pal[0],1.1]];
+ return `<div class="lp-art" aria-hidden="true"><svg viewBox="0 0 360 800" preserveAspectRatio="xMidYMid slice"><defs><filter id="lp-soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter></defs>${pools.map(([seed,x,y,z,col,dl])=>{const R=ripplePaths(seed),tx=`translate(${x-z/2} ${y-z/2}) scale(${z/100})`;
+  return `<g transform="${tx}"><g filter="url(#lp-soft)"><path d="${R.outer}" fill="${col}" fill-opacity=".09"/><path d="${R.inner}" fill="${col}" fill-opacity=".12"/></g><g class="ln" style="animation-delay:${dl}s">${R.rings.map((d,i)=>`<path d="${d}" stroke="${col}" stroke-opacity="${(.42-i*.06).toFixed(2)}"/>`).join('')}</g></g>`}).join('')}</svg></div>`}
 const SCREENS={
-welcome:()=>`<section class="welcome">${heroSVG()}<h1 class="wm">TangibleQR</h1><p class="tag">Museum of encounters</p>
+welcome:()=>`<section class="welcome landing">${landingArt()}${heroSVG()}<h1 class="wm">TangibleQR</h1><p class="tag">Museum of encounters</p>
  <div class="acts"><button class="btn pri" data-act="go" data-to="start">Get started</button><button class="btn txt" data-act="go" data-to="signin">Sign in</button></div></section>`,
 start:()=>`<section class="welcome">${heroSVG(true)}<h1 class="d1" style="margin-top:14px">Your story begins here.</h1><p class="meta" style="margin-bottom:28px">Keep the people you meet, one event at a time.</p>
  <div class="acts"><button class="btn pri" data-act="go" data-to="signup">Continue with email</button><button class="btn" data-act="guest">Explore as a guest</button>
