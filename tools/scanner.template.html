@@ -117,6 +117,8 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
 
 /* ============================== scanner ============================== */
 const $=id=>document.getElementById(id);
+/*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build-scanner.js copies this part) */
+const ARCH={info:t=>{}};
 const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
 const ARCH_SCAN_KEY="tqr-scanner-archive";
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -447,21 +449,26 @@ async function loadArchive(){
   const seen=new Set(),all=[];archSources=[];
   const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
   add(lsRead("mcg-archive"),"the generator in this browser");
-  add(lsRead(ARCH_SCAN_KEY),"imported files");
+  add(lsRead(ARCH_SCAN_KEY).concat(ARCH.extra||[]),"imported files");
   try{const r=await fetch("archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
   ARCHIVE=all;
-  $("archInfo").textContent="Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".";
-  await buildRefs(p=>$("archInfo").textContent="Preparing the archive "+Math.round(p*100)+"%");
+  ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
+  await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));
   const ne=all.filter(x=>x.type==="event").length;
-  $("archInfo").textContent=all.length?(ne+" event"+(ne===1?"":"s")+" and "+(all.length-ne)+" personal pattern"+(all.length-ne===1?"":"s")+" ready ("+archSources.join(", ")+")."):"The archive is empty. Import an archive JSON exported from the generator. Without it, the scanner can only read ID numbers.";
+  ARCH.info(all.length?(ne+" event"+(ne===1?"":"s")+" and "+(all.length-ne)+" personal pattern"+(all.length-ne===1?"":"s")+" ready ("+archSources.join(", ")+")."):"The archive is empty. Import an archive JSON exported from the generator. Without it, the scanner can only read ID numbers.");
 }
+/* add entries from an archive JSON file exported by the generator. Resolves to an error message, or "" */
+async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())}catch(err){return "That file isn't valid JSON. Export the archive from the generator and try again."}
+  if(!Array.isArray(arr))return "Expected a list of archive entries.";
+  const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length)return "No event or personal entries in that file.";
+  const saved=lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok));if(!saved)ARCH.extra=(ARCH.extra||[]).concat(ok);
+  await loadArchive();return saved?"":"Browser storage is full or unavailable, so the import lasts until you close this page."}
+async function clearImported(){try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}ARCH.extra=[];await loadArchive()}
+/*@@ENGINE-END@@*/
+ARCH.info=t=>$("archInfo").textContent=t;
 $("archIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("archErr").textContent="";
-  let arr;try{arr=JSON.parse(await f.text())}catch(err){$("archErr").textContent="That file isn't valid JSON. Export the archive from the generator and try again.";return}
-  if(!Array.isArray(arr)){$("archErr").textContent="Expected a list of archive entries.";return}
-  const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length){$("archErr").textContent="No event or personal entries in that file.";return}
-  if(!lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok)))$("archErr").textContent="Browser storage is full or unavailable, so the import lasts until you close this page.";
-  else ARCHIVE=ARCHIVE.concat(ok);await loadArchive();if(lastFrame)runScan(lastFrame)});
-$("archClear").onclick=async()=>{try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}await loadArchive()};
+  $("archErr").textContent=await importArchive(f);if(lastFrame)runScan(lastFrame)});
+$("archClear").onclick=()=>clearImported();
 
 /* ---------- camera and UI ---------- */
 let stream=null,loopT=null,lastFrame=null,busy=false,streak={key:null,n:0};
