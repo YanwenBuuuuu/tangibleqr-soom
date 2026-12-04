@@ -58,6 +58,7 @@ button,input,textarea{font:inherit;color:inherit}
 .d3{font:700 20px/1.15 var(--disp);letter-spacing:-.01em;margin:0}
 .d1,.d2,.d3,.quote,.prompt,.b-name,.side h1{transform:scaleX(.85);transform-origin:0 50%;width:117.65%}
 .welcome h1.wm,.day h3{transform:scaleX(.85)}
+.welcome .d1{transform-origin:50% 50%;width:auto}
 .day h3{transform-origin:0 50%}
 .bar .wm span{display:inline-block;transform:scaleX(.85);transform-origin:0 50%;margin-right:-.95em}
 .mono{font-family:var(--mono);font-weight:500}
@@ -105,35 +106,46 @@ textarea{resize:vertical}
 .cover .ft{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font:400 17px/1.2 var(--ui)}
 .cover .ft svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .empty{border-top:1px solid var(--ink);margin-top:26px;padding-top:18px}
-.evno{font:500 13px/1.2 var(--mono);color:var(--graphite);margin:4px 0 6px}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-bottom:1px solid var(--rule);margin-top:18px}
-.seg button{min-height:46px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:600 15.5px/1 var(--ui);color:var(--graphite);cursor:pointer}
-.seg button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
-.days{margin-top:14px}
-.mapwrap{position:relative;margin-top:12px;background:var(--card);border:1px solid var(--rule);border-radius:3px}
-.mapwrap svg{display:block;width:100%;height:auto}
-.room rect{fill:var(--stone);fill-opacity:.6;stroke:#BDB8AC;stroke-width:.8}
-.rlab text{font:500 11.5px var(--ui);fill:var(--graphite);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-opacity:.7}
-.topo path{fill:none;stroke:var(--ink);stroke-width:.7}
-.trail path{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-opacity:.85}
+.evno{font:400 15px/1.2 var(--ui);color:var(--graphite);margin:6px 0 10px}
+.evhead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.evhead .evt{font:500 38px/1.05 var(--ui);letter-spacing:-.025em;margin:0}
+.evhead .pl{font:400 15px/1.3 var(--ui);color:var(--graphite);margin:8px 0 0}
+.evhead .mark{width:46px;height:46px;flex:none;margin-top:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:#EAE7E0;border-radius:999px;padding:4px;margin-top:22px}
+.seg button{min-height:42px;border:0;border-radius:999px;background:none;font:400 15px/1 var(--ui);color:var(--graphite);cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:500;box-shadow:0 1px 3px rgba(23,23,23,.08)}
+.days{display:flex;gap:8px;margin-top:16px}
+.days .chip{min-height:38px;padding:6px 12px;border:0;background:#EAE7E0;font:400 14.5px/1 var(--ui);color:#4A4844}
+.days .chip:hover{background:#E0DDD5}
+.days .chip[aria-pressed=true]{background:var(--ink);color:#fff}
+.mapwrap{position:relative;margin:18px -6px 0}
+.mapwrap svg{display:block;width:100%;height:auto;overflow:visible}
+.room rect{fill:#FDFCF9}
+.rlab text{font:400 10.5px var(--ui);letter-spacing:.02em;fill:#75726B}
+.rip-soft{pointer-events:none}
+.rip-ring path{fill:none;stroke-width:.7;vector-effect:non-scaling-stroke}
+.dots circle{stroke:none}
 .node{cursor:pointer;transition:opacity .4s}
-.node .acc{font:500 10.5px var(--mono);fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:3px}
 .node .hit{fill:transparent}
-.node .halo{fill:none;stroke:var(--ink);stroke-width:1.2;opacity:0;transition:opacity .25s}
+.node .halo{fill:none;stroke:var(--ink);stroke-width:1;opacity:0;transition:opacity .25s}
 .node:focus{outline:none}
-.node:focus .halo,.node:hover .halo,.node.cur .halo{opacity:1}
-.node.dim{opacity:.16}
-.node.future{opacity:0;pointer-events:none}
+.node:focus .halo,.node:hover .halo{opacity:.5}
+.dim{opacity:.15}
 .gly{transform-box:fill-box;transform-origin:center}
 .node.arrive .gly{animation:bloom .9s cubic-bezier(.2,.8,.2,1) both}
 @keyframes bloom{from{transform:scale(.15);opacity:0}55%{opacity:1}to{transform:scale(1)}}
-.rip{transform-box:fill-box;transform-origin:center;opacity:0;animation:rip 2.4s ease-out both}
-.rip path{fill:none;stroke:var(--ink);stroke-width:1.1;vector-effect:non-scaling-stroke}
+.rip-ring.arrive{transform-box:fill-box;transform-origin:center;animation:spread 2.2s cubic-bezier(.2,.7,.2,1) .5s both}
 @keyframes rip{0%{transform:scale(1);opacity:.5}100%{transform:scale(3.6);opacity:0}}
-.mapnote{position:absolute;left:10px;top:10px;right:10px;display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--paper);border:1px solid var(--ink);border-radius:999px;padding:4px 4px 4px 14px;font-size:14px}
-.mapnote button{min-height:36px;border:0;background:var(--ink);color:var(--paper);border-radius:999px;padding:0 14px;font-weight:600;font-size:13.5px;cursor:pointer}
-.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
-.legend{font-size:13.5px;color:var(--graphite);margin:14px 0 0;line-height:1.45}
+@keyframes spread{from{transform:scale(.35);opacity:0}to{transform:scale(1);opacity:1}}
+.mapnote{position:absolute;left:16px;top:10px;right:16px;display:flex;justify-content:space-between;gap:8px;align-items:center;background:#fff;border-radius:999px;padding:4px 4px 4px 14px;font-size:14px;box-shadow:0 1px 4px rgba(23,23,23,.1)}
+.mapnote button{min-height:34px;border:0;background:var(--ink);color:#fff;border-radius:999px;padding:0 14px;font-weight:500;font-size:13.5px;cursor:pointer}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px}
+.tool{display:grid;justify-items:center;gap:8px;border:0;background:none;cursor:pointer;font:400 14px/1.2 var(--ui);color:var(--ink);padding:4px 0}
+.tool i{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:#EAE7E0;transition:background .2s}
+.tool i svg{width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover i{background:#E0DDD5}
+.tool[aria-pressed=true] i{background:var(--ink)}
+.tool[aria-pressed=true] i svg{stroke:#fff}
 .rp{margin-top:14px;border-top:1.5px solid var(--ink);padding-top:14px}
 .rp .now{display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:center;min-height:62px}
 .rp .now svg{width:52px;height:52px}
@@ -970,9 +982,9 @@ const VEN={
   {id:'atrium',n:'Atrium',x:16,y:16,w:328,h:110},{id:'lect',n:'Lecture hall',x:16,y:134,w:160,h:120},{id:'cafe',n:'Café',x:184,y:134,w:160,h:56},
   {id:'studio',n:'Studio',x:184,y:198,w:160,h:56},{id:'shop',n:'Workshop',x:16,y:262,w:220,h:182},{id:'roof',n:'Roof deck',x:244,y:262,w:100,h:182}]}};
 const CAT={
- CHI27:{code:'CHI27',name:'CHI 2027',short:'CHI ’27',cbg:'#2E497C',cfg:'#FFFFFF',place:'Pittsburgh',when:'10–14 May 2027',venue:'chi27',cover:'chi',start:+new Date(2027,4,10,8,0),end:+new Date(2027,4,14,18,0),
+ CHI27:{code:'CHI27',name:'CHI 2027',dates:'May 10–14',short:'CHI ’27',cbg:'#2E497C',cfg:'#FFFFFF',place:'Pittsburgh',when:'10–14 May 2027',venue:'chi27',cover:'chi',start:+new Date(2027,4,10,8,0),end:+new Date(2027,4,14,18,0),
   pal:['#2E497C','#F26968','#F6B52E','#E681AF','#F47A32'],ask:'What are you chasing at CHI 2027?'},
- MAS834:{code:'MAS834',name:'MAS.834 Project 1 crit',short:'MAS.834',cbg:'#E7E4DC',cfg:'#171717',place:'MIT Media Lab',when:'10 Nov 2026',venue:'mas834',cover:'pins',start:+new Date(2026,10,10,12,0),end:+new Date(2026,10,10,19,0),
+ MAS834:{code:'MAS834',name:'MAS.834 Project 1 crit',dates:'Nov 10',short:'MAS.834',cbg:'#E7E4DC',cfg:'#171717',place:'MIT Media Lab',when:'10 Nov 2026',venue:'mas834',cover:'pins',start:+new Date(2026,10,10,12,0),end:+new Date(2026,10,10,19,0),
   pal:['#A31F34','#171717','#5D6E78','#C29425'],ask:'What did you make for Project 1?'}};
 const SESS={
  CHI27:{hall:['Opening keynote','Keynote: Bodies and machines','Keynote: Repair','Awards and keynote','Closing keynote'],r301:['Papers: Haptics','Papers: Accessible maps','Papers: Shape-change','Papers: Fabrication','Papers: Sound'],
@@ -1043,33 +1055,45 @@ const visEnc=ev=>sorted(ev).filter(e=>UI.day==='all'||dayIdx(ev,e.t)===+UI.day);
 const findEnc=id=>{const ev=curEv();return ev?ev.encounters.find(e=>e.id===id):null};
 
 /* ================= map: floor plan, topography, glyphs, trail ================= */
-function pos(V,e){const r=V.rooms.find(x=>x.id===e.room)||V.rooms[0];return{x:r.x+20+(r.w-40)*e.fx,y:r.y+30+(r.h-48)*e.fy}}
-function topography(V,encs){const cell=3,nx=Math.ceil(V.w/cell),ny=Math.ceil(V.h/cell),W=nx+1,v=new Float32Array(W*(ny+1)),size=40,m=1.25,c0=1/34;
- for(const e of encs){const P=pos(V,e),G=getSpec(e.p.id),els=[];
-  G.N.forEach(o=>els.push([1,P.x+(o.x-.5)*size,P.y+(o.y-.5)*size,0,0,o.r*size*m]));
-  G.S.forEach(s=>{const a=G.N[s.a],b=G.N[s.b];els.push([0,P.x+(a.x-.5)*size,P.y+(a.y-.5)*size,P.x+(b.x-.5)*size,P.y+(b.y-.5)*size,s.r*size*m*1.3])});
-  G.D.forEach(o=>els.push([1,P.x+(o.x-.5)*size,P.y+(o.y-.5)*size,0,0,o.r*size*m]));
-  for(const [c,ax,ay,bx,by,R] of els){const ext=R*5.7,R2=R*R;const X0=c?ax-ext:Math.min(ax,bx)-ext,X1=c?ax+ext:Math.max(ax,bx)+ext,Y0=c?ay-ext:Math.min(ay,by)-ext,Y1=c?ay+ext:Math.max(ay,by)+ext;
-   const i0=Math.max(1,Math.floor(X0/cell)),i1=Math.min(nx-1,Math.ceil(X1/cell)),j0=Math.max(1,Math.floor(Y0/cell)),j1=Math.min(ny-1,Math.ceil(Y1/cell));
-   for(let j=j0;j<=j1;j++){const y=j*cell;for(let i=i0;i<=i1;i++){const x=i*cell;const d2=c?(x-ax)*(x-ax)+(y-ay)*(y-ay):segD2(x,y,ax,ay,bx,by);const k=1/(1+d2/R2)-c0;if(k>0)v[j*W+i]+=k}}}}
- const lv=[3.5,2.75,2.05,1.45].map(k=>1/(1+k*k)-c0);
- return lv.map((t,k)=>`<g stroke-opacity="${(.1+.2*k/(lv.length-1)).toFixed(2)}">`+rings(v,nx,ny,t).map(r=>`<path d="${ringPath(r,cell)}"/>`).join('')+'</g>').join('')}
-function nodeSVG(ev,V,e){const P=pos(V,e),z=36,col=colorOf(ev,e),gp=gpath(e.p.id),tx=`translate(${F(P.x-z/2)} ${F(P.y-z/2)}) scale(${z/100})`;
+function pos(V,e){const r=V.rooms.find(x=>x.id===e.room)||V.rooms[0];return{x:r.x+22+(r.w-44)*e.fx,y:r.y+34+(r.h-52)*e.fy}}
+const RPC={};
+/* contours are offsets of the glyph's own silhouette (smooth distance field), drifting slightly as they spread */
+function ripplePaths(seed){if(RPC[seed])return RPC[seed];const G=getSpec(seed),g=84,W=g+1,span=3.6,o0=.5-span/2,v=new Float32Array(W*W).fill(-9),r=rng(hash('rip'+seed)),a=r()*6.28,b=r()*6.28,c=r()*6.28,k=.06;
+ for(let j=1;j<g;j++)for(let i=1;i<g;i++){const x=o0+i*span/g,y=o0+j*span/g;let sum=0;
+  for(const o of G.N)sum+=Math.exp(-(Math.hypot(x-o.x,y-o.y)-o.r)/k);
+  for(const q of G.S){const A=G.N[q.a],B=G.N[q.b];sum+=Math.exp(-(Math.sqrt(segD2(x,y,A.x,A.y,B.x,B.y))-q.r)/k)}
+  for(const o of G.D)sum+=Math.exp(-(Math.hypot(x-o.x,y-o.y)-o.r)/k);
+  let d=-k*Math.log(sum+1e-12);const w=Math.max(0,d)*(.11*Math.sin(4.6*x+a)+.09*Math.sin(3.9*y+b)+.07*Math.sin(3.3*(x-y)+c));v[j*W+i]=-(d+w)}
+ const lv=[.08,.2,.33,.47,.62,.78],toP=t=>rings(v,g,g,-t).map(rg=>ringPath(rg,100*span/g,100*o0,100*o0)).join('');
+ return RPC[seed]={rings:lv.map(toP),inner:toP(.26),outer:toP(.66)}}
+function rippleSVG(ev,V,e,z){const P=pos(V,e),col=colorOf(ev,e),R=ripplePaths(e.p.id),tx=`translate(${F(P.x-z/2)} ${F(P.y-z/2)}) scale(${z/100})`,dim=UI.tag&&!e.p.t.includes(UI.tag)?' dim':'',arr=UI.arrive===e.id&&!RM.matches?' arrive':'';
+ return `<g class="rip-soft${dim}" transform="${tx}" filter="url(#soft)"><path d="${R.outer}" fill="${col}" fill-opacity=".1"/><path d="${R.inner}" fill="${col}" fill-opacity=".16"/></g>
+ <g transform="${tx}"><g class="rip-ring${dim}${arr}">${R.rings.map((d,i)=>`<path d="${d}" stroke="${col}" stroke-opacity="${(.62-i*.085).toFixed(2)}"/>`).join('')}</g></g>`}
+const GZ=33;
+function nodeSVG(ev,V,e){const P=pos(V,e),z=GZ,col=colorOf(ev,e),gp=gpath(e.p.id),tx=`translate(${F(P.x-z/2)} ${F(P.y-z/2)}) scale(${z/100})`;
  const dim=UI.tag&&!e.p.t.includes(UI.tag),arr=UI.arrive===e.id;
- return `<g class="node${dim?' dim':''}${arr?' arrive':''}" data-act="memory" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(`Encounter ${pad3(e.no)}: ${e.p.n}, ${roomName(ev.code,e.room)}, ${when(e.t)}`)}">
- <circle class="halo" cx="${F(P.x)}" cy="${F(P.y)}" r="22"/>
- ${arr&&!RM.matches?[0,1,2].map(k=>`<g transform="${tx}"><g class="rip" style="animation-delay:${(.55+k*.5).toFixed(2)}s"><path d="${gp}"/></g></g>`).join(''):''}
- <g transform="${tx}"><path class="gly" d="${gp}" fill="${col}" fill-rule="evenodd"/></g>
- <rect class="hit" x="${F(P.x-20)}" y="${F(P.y-20)}" width="40" height="40"/></g>`}
+ return `<g class="node${dim?' dim':''}${arr?' arrive':''}" data-act="memory" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(`${e.p.n}, ${roomName(ev.code,e.room)}, ${when(e.t)}`)}">
+ <circle class="halo" cx="${F(P.x)}" cy="${F(P.y)}" r="20"/>
+ <g transform="${tx}"><g class="gly"><path d="${gp}" fill="#FDFCF9" stroke="#FDFCF9" stroke-width="5.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><path d="${gp}" fill="${col}" fill-rule="evenodd" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></g>
+ <rect class="hit" x="${F(P.x-18)}" y="${F(P.y-18)}" width="36" height="36"/></g>`}
 function planSVG(ev,{encs=[],topo=false,trail=false,label=true,uid='m',slice=false,aria=true}={}){const c=CAT[ev.code],V=VEN[c.venue];
- let s=`<svg viewBox="0 0 ${V.w} ${V.h}"${slice?' preserveAspectRatio="xMidYMid slice"':''} ${aria?`role="group" aria-label="${esc(c.name)} floor plan with ${encs.length} moments"`:'aria-hidden="true"'}><defs><clipPath id="clip-${uid}"><rect x="${V.box[0]}" y="${V.box[1]}" width="${V.box[2]}" height="${V.box[3]}"/></clipPath></defs>`;
- s+='<g class="room">'+V.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>`).join('')+'</g>';
- s+=`<g class="topo" id="topo-${uid}" clip-path="url(#clip-${uid})">${topo?topography(V,encs):''}</g>`;
- if(label)s+='<g class="rlab">'+V.rooms.map(r=>`<text x="${r.x+8}" y="${r.y+16}">${esc(r.n)}</text>`).join('')+'</g>';
- if(aria){s+=`<g class="trail" id="trail">${trail&&encs.length>1?trailSVG(V,encs):''}</g><g class="nodes">${encs.map(e=>nodeSVG(ev,V,e)).join('')}</g>`}
+ let s=`<svg viewBox="0 0 ${V.w} ${V.h}"${slice?' preserveAspectRatio="xMidYMid slice"':''} ${aria?`role="group" aria-label="${esc(c.name)} floor plan with ${encs.length} moments"`:'aria-hidden="true"'}><defs>
+ <filter id="room-${uid}" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy=".8" stdDeviation="1.1" flood-color="#5a4f3a" flood-opacity=".09"/></filter>
+ <filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="26"/></filter></defs>`;
+ s+=`<g class="room" filter="url(#room-${uid})">`+V.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3.5"/>`).join('')+'</g>';
+ if(label)s+='<g class="rlab">'+V.rooms.map(r=>`<text x="${r.x+9}" y="${r.y+17}">${esc(r.n)}</text>`).join('')+'</g>';
+ if(aria){s+=`<g id="ripples">${topo?encs.map(e=>rippleSVG(ev,V,e,GZ)).join(''):''}</g><g class="dots" id="trail">${trail&&encs.length>1?trailSVG(ev,V,encs):''}</g><g class="nodes">${encs.map(e=>nodeSVG(ev,V,e)).join('')}</g>`}
  return s+'</svg>'}
-function trailSVG(V,list){const p=list.map(e=>pos(V,e));let s='';for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;
- s+=`<path d="M${F(b.x)} ${F(b.y)}C${F(b.x+(c.x-a.x)/6)} ${F(b.y+(c.y-a.y)/6)} ${F(c.x-(e.x-b.x)/6)} ${F(c.y-(e.y-b.y)/6)} ${F(c.x)} ${F(c.y)}"/>`}return s}
+/* chromatic dotted trail: evenly spaced dots along smooth curves, colour easing from one moment to the next */
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mix=(a,b,t)=>{const A=hx(a),B=hx(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')+')'};
+function trailSVG(ev,V,list){const p=list.map(e=>pos(V,e)),gap=5.8,clear=GZ*.62;let s='';
+ for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;
+  const P1={x:b.x+(c.x-a.x)/4,y:b.y+(c.y-a.y)/4},P2={x:c.x-(e.x-b.x)/4,y:c.y-(e.y-b.y)/4};
+  const pts=[];let L=0,prev=b;for(let k=0;k<=120;k++){const t=k/120,u=1-t,x=u*u*u*b.x+3*u*u*t*P1.x+3*u*t*t*P2.x+t*t*t*c.x,y=u*u*u*b.y+3*u*u*t*P1.y+3*u*t*t*P2.y+t*t*t*c.y;L+=Math.hypot(x-prev.x,y-prev.y);pts.push({x,y,L});prev={x,y}}
+  const n=Math.max(1,Math.round(L/gap)),c0=colorOf(ev,list[i]),c1=colorOf(ev,list[i+1]);let j=0;
+  for(let m=0;m<=n;m++){const tl=m/n*L;while(j<pts.length-1&&pts[j+1].L<tl)j++;const q=pts[j];
+   if(Math.hypot(q.x-b.x,q.y-b.y)<clear||Math.hypot(q.x-c.x,q.y-c.y)<clear)continue;s+=`<circle cx="${F(q.x)}" cy="${F(q.y)}" r="1.45" fill="${mix(c0,c1,tl/L)}"/>`}}
+ return s}
 
 /* ================= event covers ================= */
 function coverSVG(ev){const c=CAT[ev.code],list=sorted(ev);
@@ -1112,7 +1136,7 @@ museum:()=>{const D=data();const evs=D.events.slice().sort((a,b)=>CAT[b.code].st
  <button class="btn${evs.length?'':' pri'}" data-act="join" style="margin-top:28px">Join an event</button>
  ${isGuest()?`<p class="fine">You’re exploring as a guest. <button class="link" data-act="go" data-to="signup">Create an account</button> to keep your museum.</p>`:''}</section>`},
 event:ev=>{const c=CAT[ev.code];const n=ev.encounters.length;
- return `<section><p class="evno">Collection No. ${pad3(colNo(ev))}</p><h1 class="d2">${esc(c.name)}</h1><p class="meta">${esc(c.place)} · ${esc(c.when)}</p>
+ return `<section><p class="evno">Collection No. ${pad3(colNo(ev))}</p><div class="evhead"><div><h1 class="evt">${esc(c.name)}</h1><p class="pl">${esc(c.place)} · ${esc(c.dates)}</p></div>${sparkle(c.pal)}</div>
  <div class="seg" role="group" aria-label="View"><button data-act="view" data-v="map" aria-pressed="${UI.v==='map'}">Map</button><button data-act="view" data-v="moments" aria-pressed="${UI.v==='moments'}">Moments</button></div>
  <div id="evbody">${UI.v==='map'?mapBody(ev):momentsBody(ev)}</div></section>`},
 memory:ev=>{const e=findEnc(UI.mem);if(!e)return'';const c=CAT[ev.code],col=colorOf(ev,e),first=e.p.n.split(' ')[0],same=e.p.t.filter(t=>data().user.tags.includes(t)),sess=sessionAt(ev.code,e.room,e.t);
@@ -1184,13 +1208,18 @@ function badgeHTML(ev,u){const c=CAT[ev.code];
  if(UI.side==='back')return`<div class="badge"><div class="hole"></div><p class="b-ev">Where we met · ${esc(c.name)}</p><div class="b-plan" style="opacity:1">${planSVG(ev,{label:true,uid:'bk',aria:false})}</div><p class="b-foot" style="display:block;font-size:13px;color:var(--graphite);text-align:center">Stick a dot where you meet someone. Your phone keeps the rest.</p></div>`;
  return`<div class="badge${UI.printing?' printing':''}"><div class="hole"></div><p class="b-ev">${esc(c.name)} · ${esc(c.place)}</p><p class="b-name">${esc(u.name)}</p><p class="b-aff">${esc(u.aff)}</p>${u.line?`<p class="b-line">“${esc(u.line)}”</p>`:''}
  <div class="b-plan">${planSVG(ev,{label:false,uid:'fr',slice:true,aria:false})}</div><div class="b-foot">${gsvg(u.id,INK)}<p>Your TangibleQR glyph. Stand-in: the scannable card is cut from our generator.</p></div></div>`}
+const star=(x,y,r,col)=>`<path d="M${x} ${y-r}C${x+r*.16} ${y-r*.16} ${x+r*.16} ${y-r*.16} ${x+r} ${y}C${x+r*.16} ${y+r*.16} ${x+r*.16} ${y+r*.16} ${x} ${y+r}C${x-r*.16} ${y+r*.16} ${x-r*.16} ${y+r*.16} ${x-r} ${y}C${x-r*.16} ${y-r*.16} ${x-r*.16} ${y-r*.16} ${x} ${y-r}Z" fill="${col}"/>`;
+const sparkle=pal=>`<svg class="mark" viewBox="0 0 48 48" aria-hidden="true">${star(17,25,15,pal[0])}${star(35,13,10,pal[2]||pal[1])}${star(35,33,8,pal[1])}</svg>`;
+const TI={trail:'<svg viewBox="0 0 24 24"><circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="7" r="2.2"/><path d="M7 15.5c2-1 2.5-3.5 5-3.5s3-2.6 5-3.6" stroke-dasharray="1.2 2.6"/></svg>',
+ ripples:'<svg viewBox="0 0 24 24"><path d="M4 9c2.7-2 5.3 2 8 0s5.3-2 8 0M4 13c2.7-2 5.3 2 8 0s5.3-2 8 0M4 17c2.7-2 5.3 2 8 0s5.3-2 8 0"/></svg>',
+ shared:'<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>'};
 function mapBody(ev){const c=CAT[ev.code],V=VEN[c.venue];const nd=Math.round((c.end-c.start)/864e5);const days=[];
  if(nd>=1){for(let d=0;d<=nd;d++){const t=c.start+d*864e5;if(ev.encounters.some(e=>dayIdx(ev,e.t)===d))days.push([String(d),fmtDs.format(new Date(t))])}}
  const encs=visEnc(ev);
  if(!ev.encounters.length)return `<div class="mapwrap">${planSVG(ev,{encs:[],uid:'m'})}</div><div class="empty"><h2 class="d3">No moments yet</h2><p class="meta">Scan a memory and it appears here, where it happened.</p><button class="btn pri" data-act="go" data-to="scan">Scan a memory</button><button class="btn txt" data-act="sample">Add sample moments</button></div>`;
- return `${days.length>1?`<div class="chips scroll days" role="group" aria-label="Day">${[['all','All days'],...days].map(([k,t])=>`<button class="chip" data-act="day" data-day="${k}" aria-pressed="${String(UI.day)===k}">${esc(t)}</button>`).join('')}</div>`:''}
+ return `${days.length>1?`<div class="chips scroll days" role="group" aria-label="Day" style="margin-top:16px">${[['all','All days'],...days].map(([k,t])=>`<button class="chip" data-act="day" data-day="${k}" aria-pressed="${String(UI.day)===k}">${esc(t)}</button>`).join('')}</div>`:''}
  <div class="mapwrap" id="mapwrap">${planSVG(ev,{encs,topo:UI.topo,trail:UI.trail,uid:'m'})}${UI.tag?`<div class="mapnote"><span>Highlighting <b>${esc(UI.tag)}</b></span><button data-act="cleartag">Clear</button></div>`:''}</div>
- <div class="ctl"><button class="chip" data-act="trail" aria-pressed="${UI.trail}">Your trail</button><button class="chip" data-act="topo" aria-pressed="${UI.topo}">Ripples</button><button class="chip" data-act="shared">Shared ground</button></div>`}
+ <div class="ctl"><button class="tool" data-act="trail" aria-pressed="${UI.trail}"><i>${TI.trail}</i>Trail</button><button class="tool" data-act="topo" aria-pressed="${UI.topo}"><i>${TI.ripples}</i>Ripples</button><button class="tool" data-act="shared" aria-pressed="${!!UI.tag}"><i>${TI.shared}</i>Shared ground</button></div>`}
 function momentsBody(ev){const total=ev.encounters.length;if(!total)return `<div class="empty"><h2 class="d3">No moments yet</h2><p class="meta">Your first scan starts the archive.</p><button class="btn pri" data-act="go" data-to="scan">Scan a memory</button></div>`;
  return `${total>=8?`<label class="vh" for="q">Search moments</label><input id="q" class="search" type="search" placeholder="Search names, rooms or notes" value="${esc(UI.q)}" autocomplete="off">`:''}<div id="moments">${momentsList(ev)}</div>`}
 function momentsList(ev){const q=UI.q.trim().toLowerCase();const list=sorted(ev).filter(e=>!q||[e.p.n,e.p.a,e.title,e.voice,e.note,roomName(ev.code,e.room)].join(' ').toLowerCase().includes(q));
