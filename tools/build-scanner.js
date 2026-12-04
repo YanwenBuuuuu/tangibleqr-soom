@@ -8,7 +8,9 @@ const root=path.join(__dirname,"..");
 const read=f=>fs.readFileSync(f,"utf8");
 
 const gen=read(path.join(root,"TangibleQR Generator.html"));
-const start=gen.indexOf('"use strict";'),end=gen.indexOf("/* ============================== app state");
+/* the generator's own script starts with "use strict" right before style.js (the zip library above it has its own) */
+const START='"use strict";\n/* ============================== style.js';
+const start=gen.indexOf(START),end=gen.indexOf("/* ============================== app state");
 if(start<0||end<0)throw new Error("Couldn't find the generator's core code markers.");
 const core=gen.slice(start+'"use strict";'.length,end).trim();
 

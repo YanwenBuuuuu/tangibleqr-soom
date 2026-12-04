@@ -381,22 +381,21 @@ function compileGlyph(glyph,st){/* glyph on a 3x3 grid, spacing 1, centered on i
   for(const p of prims)B=Math.max(B,Math.hypot(p.ax,p.ay)+p.r,Math.hypot(p.bx,p.by)+p.r);
   return {prims,K:st.smoothness,B};
 }
-/* Corner marks for the phone scanner: a dot in each corner, a ring at the top-left so the scanner knows which way is up */
-const MARK={inset:0.055,r:0.02,ro:0.026,ri:0.013,gap:0.02};
-function markCenters(H){const a=MARK.inset;return [[a,a],[1-a,a],[1-a,H-a],[a,H-a]]}
-function markField(x,y,H){let f=1e9;const C=markCenters(H);for(let k=0;k<4;k++){const d=Math.hypot(x-C[k][0],y-C[k][1]);const v=k===0?Math.max(d-MARK.ro,MARK.ri-d):d-MARK.r;if(v<f)f=v}return f}
-/* shrink the grid just enough that the largest ball a corner cell can hold stays clear of the marks */
-function markFit(st,g,H,sp){const big=Math.max(1,st.slotScale||1,1+(st.nameBallRange||0)),need=MARK.ro+MARK.gap;let s=1;
-  for(let it=0;it<60;it++){const S=sp*s,ox=(1-(g-1)*S)/2,oy=(H-(g-1)*S)/2;if(Math.hypot(ox-MARK.inset,oy-MARK.inset)-st.nodeRadius*S*big>=need)break;s*=0.99}return s}
-function compile(scene,st,idSt,marks){
-  const g=scene.grid,m=st.gridMargin,H=st.cardAspect;let sp=(1-2*m)/(g-1);if(marks)sp*=markFit(st,g,H,sp);const ox=(1-(g-1)*sp)/2,oy=(H-(g-1)*sp)/2;
+function compile(scene,st,idSt,noFab,marks){if(marks===undefined)marks=MARKS_ON;
+  const g=scene.grid,m=st.gridMargin,sp0=(1-2*m)/(g-1),H=st.cardAspect;
+  /* 2.0: machine-safe glyphs fix the glyph pitch in mm and size the slot balls to fit it */
+  const fab=(!noFab&&FAB.on&&g===5&&(scene.slots||[]).length)?fabLayout(scene,idSt,sp0):null;
+  const sp=marks?sp0*markFit(st,g,H,sp0,fab?fab.Rs:0):sp0,ox=(1-(g-1)*sp)/2,oy=(H-(g-1)*sp)/2;
   let P=(c,r)=>[ox+c*sp,oy+r*sp];
+  const stE=fab?{...st,slotScale:fab.Rs/(st.nodeRadius*sp)}:st;
   const R=st.nodeRadius*sp,K=st.smoothness*sp;let prims=[];
-  for(const n of scene.nodes){const [x,y]=P(n.c,n.r);prims.push(mkPrim(x,y,x,y,R*radiusOf(n,st),n.owner))}
+  for(const n of scene.nodes){const [x,y]=P(n.c,n.r);prims.push(mkPrim(x,y,x,y,R*radiusOf(n,stE),n.owner))}
   for(const c of scene.caps){const [ax,ay]=P(c.ax,c.ay),[bx,by]=P(c.bx,c.by);prims.push(mkPrim(ax,ay,bx,by,sp*capWidth(c,st),c.owner))}
   if(scene.center==="bbox"&&prims.length){const bb=bboxOf(prims),dx=0.5-bb.cx,dy=H/2-bb.cy;prims=shiftPrims(prims,dx,dy);const P0=P;P=(c,r)=>{const q=P0(c,r);return [q[0]+dx,q[1]+dy]}}
-  const ids=(scene.slots||[]).map(s=>{const [x,y]=P(s.c,s.r);const S=R*(st.slotScale||1)*(st.idRatio||0.6);const gl=compileGlyph(s.glyph,idSt);return {x,y,S,sc:S/gl.B,prims:gl.prims,K:gl.K,owner:s.owner}});
-  return {prims,ids,K,H,P,sp,R,marks:!!marks};
+  const ids=(scene.slots||[]).map((s,i)=>{const [x,y]=P(s.c,s.r);
+    if(fab){const gl=fab.glyphs[i];return {x,y,S:gl.B*fab.uCard,sc:fab.uCard,prims:gl.prims,K:gl.K,owner:s.owner}}
+    const S=R*(st.slotScale||1)*(st.idRatio||0.6);const gl=compileGlyph(s.glyph,idSt);return {x,y,S,sc:S/gl.B,prims:gl.prims,K:gl.K,owner:s.owner}});
+  return {prims,ids,K,H,P,sp,R,fab,marks:!!marks};
 }
 function idField(d,x,y){const lx=(x-d.x)/d.sc,ly=(y-d.y)/d.sc;let f=1e9;for(const p of d.prims)f=smin(f,primDist(p,lx,ly),d.K);return f*d.sc}
 function patternField(comp,x,y){let f=1e9;for(const p of comp.prims)f=smin(f,primDist(p,x,y),comp.K);return f}
@@ -404,7 +403,7 @@ function idsField(ids,x,y){let f=1e9;for(const d of ids){const dx=x-d.x,dy=y-d.y
 
 /* view = {printed:Set, holes:Set}, mode: "preview" (card paper, holes cut) | "export" (transparent, ink + white IDs) */
 function rasterRows(comp,W,Hp,opt,D,tr0,tr1){
-  const T=16,u=1/W,K=comp.K,prims=comp.prims,ids=comp.ids,ntx=Math.ceil(W/T);
+  const T=16,u=1/W,K=comp.K,prims=comp.prims,discs=opt.view.discs||null,ids=discs?comp.ids.filter(d=>opt.view.printed.has(d.owner)):comp.ids,ntx=Math.ceil(W/T);
   const holes=opt.view.holes,colorBy=opt.colorBy,preview=opt.mode==="preview";
   const cr=0.035,hw=0.5,hh=comp.H/2;
   for(let ty=tr0;ty<tr1;ty++)for(let tx=0;tx<ntx;tx++){
@@ -416,6 +415,7 @@ function rasterRows(comp,W,Hp,opt,D,tr0,tr1){
       const u1=Math.max(primDist(p,x0,y0),primDist(p,x1,y0),primDist(p,x0,y1),primDist(p,x1,y1));if(u1<ub)ub=u1}
     const keep=[];for(let i=0;i<prims.length;i++)if(lbs[i]<=ub+K)keep.push(prims[i]);
     const outside=(minlb-K*0.25*Math.max(1,keep.length))>2*u;
+    const dk=discs?discs.filter(c=>c.x+c.r>x0&&c.x-c.r<x1&&c.y+c.r>y0&&c.y-c.r<y1):[];
     const idk=[];for(const d of ids){const gx=d.x<x0?x0-d.x:d.x>x1?d.x-x1:0,gy=d.y<y0?y0-d.y:d.y>y1?d.y-y1:0;if(gx*gx+gy*gy<=d.S*d.S*1.5)idk.push(d)}
     /* field on the tile plus a 1px border, so each pixel's gradient can normalize its anti-aliasing */
     const tw=px1-px0+2,th=py1-py0+2;let fv=null,ow=null;
@@ -430,16 +430,17 @@ function rasterRows(comp,W,Hp,opt,D,tr0,tr1){
       let aId=0,io=-1;
       if(aInk>0)for(const d of idk){const dx=x-d.x,dy=y-d.y;if(dx*dx+dy*dy>d.S*d.S*1.5)continue;const a=clamp01(0.5-idField(d,x,y)/u);if(a>aId){aId=a;io=d.owner}}
       const isHole=io>=0&&holes.has(io);const i=(py*W+px)*4;
-      const inkA0=aInk*(1-aId);const C0=colorBy&&owner>=0?PAL[owner%PAL.length]:INK;let inkA=inkA0,C=C0;
+      let aD=0;for(const c of dk){const a=clamp01(0.5-(Math.hypot(x-c.x,y-c.y)-c.r)/u);if(a>aD)aD=a}
+      let inkA=aInk*(1-aId),C=colorBy&&owner>=0?PAL[owner%PAL.length]:INK;
       if(comp.marks&&(x<0.15||x>0.85)&&(y<0.15||y>comp.H-0.15)){const aM=clamp01(0.5-markField(x,y,comp.H)/u);if(aM>inkA){inkA=aM;C=INK}}
       if(preview){
         const qx=Math.abs(x-hw)-(hw-cr),qy=Math.abs(y-hh)-(hh-cr);const ox=Math.max(qx,0),oy=Math.max(qy,0);
         const aC=clamp01(0.5-(Math.sqrt(ox*ox+oy*oy)+Math.min(Math.max(qx,qy),0)-cr)/u);
         D[i]=PAPER[0]*(1-inkA)+C[0]*inkA;D[i+1]=PAPER[1]*(1-inkA)+C[1]*inkA;D[i+2]=PAPER[2]*(1-inkA)+C[2]*inkA;
-        D[i+3]=255*aC*(1-(isHole?aId*aInk:0));
+        D[i+3]=255*aC*(1-(isHole?aId*aInk:0))*(1-aD);
       }else{
         const wA=isHole?0:aId*aInk,al=inkA+wA;
-        if(al>0){D[i]=(C[0]*inkA+255*wA)/al;D[i+1]=(C[1]*inkA+255*wA)/al;D[i+2]=(C[2]*inkA+255*wA)/al;D[i+3]=255*al}
+        if(al>0&&aD<1){D[i]=(C[0]*inkA+255*wA)/al;D[i+1]=(C[1]*inkA+255*wA)/al;D[i+2]=(C[2]*inkA+255*wA)/al;D[i+3]=255*al*(1-aD)}
       }
     }}
   }
@@ -477,7 +478,8 @@ function buildSVG(comp,view,widthMM){
   const cut=(x,y)=>Math.max(idsField(holeIds,x,y),patternField(comp,x,y));
   const s=widthMM,h=+(comp.H*s).toFixed(3);
   const inkD=loopsToD(contours(ink,comp.H,N),s);
-  const cutD=holeIds.length?loopsToD(contours(cut,comp.H,N),s):"";
+  let cutD=holeIds.length?loopsToD(contours(cut,comp.H,N),s):"";
+  if(view.discs&&view.discs.length){cutD+=view.discs.map(c=>{const r=c.r*s,x=c.x*s,y=c.y*s;return "M"+(x-r).toFixed(3)+" "+y.toFixed(3)+"a"+r.toFixed(3)+" "+r.toFixed(3)+" 0 1 0 "+(2*r).toFixed(3)+" 0a"+r.toFixed(3)+" "+r.toFixed(3)+" 0 1 0 "+(-2*r).toFixed(3)+" 0Z"}).join("")}
   return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="'+s+'mm" height="'+h+'mm" viewBox="0 0 '+s+' '+h+'">\n'+
     '<g id="card-outline" fill="none" stroke="#2E47D9" stroke-width="0.1"><rect x="0" y="0" width="'+s+'" height="'+h+'" rx="'+(0.035*s).toFixed(3)+'"/></g>\n'+
     '<g id="print"><path fill="#000000" fill-rule="evenodd" d="'+inkD+'"/></g>\n'+
@@ -552,6 +554,88 @@ const TESTS=[
   ["Slots and voice path",testScene([[1,1,2,2,0],[2,2,3,3,1],[3,3,3,2,0.2],[3,2,3,1,0.8],[3,1,2,0,1],[2,0,1,1,0.4]],[[1,1],[3,3],[3,1]])]
 ];
 const PERSONAL_SAMPLES=[[1,"Ana"],[12,"Ben"],[29,"Chen"],[60,"Dara"],[100,"Eli"],[154,"Fumiko"]];
+
+/* ============================== machine + fab, pure parts (2.0): shared with the scanner ============================== */
+const MACHINE_META=[
+  ["Profile","version","Profile version","label","text"],
+  ["Printer","printDots","Print width","dots","num",64,832,8],
+  ["Printer","dotsPerMM","Dots per mm","203 dpi = 8","num",4,16,1],
+  ["Printer","headerMM","Header bar height","mm","num",1,8,0.5],
+  ["Printer","tearMargin","Tear margin","mm","num",0,40,1],
+  ["Punch","hole1","Head 1 hole","mm","num",0.8,3,0.1],
+  ["Punch","holeCenter","Centre hole, head 2 (reserved)","mm","num",1,4,0.1],
+  ["Punch","head2Installed","Head 2 installed","","bool"],
+  ["Punch","headOffset","Head 2 offset from head 1","mm","num",0,60,0.5],
+  ["Punch","xMin","Carriage range, start","mm","num",0,20,0.5],
+  ["Punch","xMax","Carriage range, end","mm","num",20,120,0.5],
+  ["Rules","minBridge","Paper bridge between holes","mm, at least","num",0.4,3,0.05],
+  ["Rules","minMargin","White margin around a hole","mm, at least","num",0.1,1.5,0.05],
+  ["Rules","tearClear","Hole to tear line","mm, at least","num",0,10,0.5],
+  ["Rules","slotWall","Black wall around a glyph","mm","num",0.3,3,0.1],
+  ["Alignment","alignHoles","Alignment holes on every card","punched by head 1 (open decision)","bool"],
+  ["Alignment","alignSpacing","Alignment hole spacing","mm","num",10,46,1],
+  ["Calibration","x0","X0: carriage mm at image column 0","from test 7","num",-20,40,0.05],
+  ["Calibration","dPunchMinusIr","D_PUNCH − D_IR","mm, from test 7","num",-20,40,0.05],
+  ["Calibration","feedSpeed","Paper feed speed","mm/s, measured","num",1,200,1],
+  ["Calibration","punchTime","Time per hole","s, measured","num",0.2,5,0.1]
+];
+const MACHINE_DEFAULTS={version:"2026-11-24b",printDots:384,dotsPerMM:8,headerMM:3,tearMargin:15,hole1:1.5,holeCenter:2.0,head2Installed:false,headOffset:20,xMin:2.5,xMax:60,
+  minBridge:1.0,minMargin:0.5,tearClear:3,slotWall:0.9,alignHoles:true,alignSpacing:40,x0:6,dPunchMinusIr:6,feedSpeed:40,punchTime:1.2};
+function cleanMachine(o){const m={...MACHINE_DEFAULTS};if(!o||typeof o!=="object")return m;
+  for(const [, key,, , type,min,max] of MACHINE_META){const v=o[key];
+    if(type==="num"&&typeof v==="number"&&isFinite(v))m[key]=Math.min(max,Math.max(min,v));
+    else if(type==="bool"&&typeof v==="boolean")m[key]=v;
+    else if(type==="text"&&typeof v==="string")m[key]=v.slice(0,40)}
+  return m}
+/* 2026-11-24b: head 1 hole default 1.2 -> 1.5 mm (the punch set has 1.0 and 1.5 mm). A profile saved under the old default moves to 1.5. */
+function migrateMachine(o){if(o&&typeof o==="object"&&o.hole1===1.2&&(o.version===undefined||o.version==="2026-11-24a"))return {...o,hole1:1.5,version:"2026-11-24b"};return o}
+const printW=()=>MC.printDots/MC.dotsPerMM;
+const FAB_DEFAULTS={on:true,gap:0.2,contrast:1.6,nameMax:0.10,fidelity:1,auto:true,stage:"tests"};
+function cleanFab(o){const f={...FAB_DEFAULTS};if(!o||typeof o!=="object")return f;
+  if(typeof o.on==="boolean")f.on=o.on;if(typeof o.auto==="boolean")f.auto=o.auto;
+  const num=(k,lo,hi)=>{if(typeof o[k]==="number"&&isFinite(o[k]))f[k]=Math.min(hi,Math.max(lo,o[k]))};
+  num("gap",0,0.4);num("contrast",1,2);num("fidelity",0,1);if(o.stage==="bench")f.stage="bench";return f}
+function fabFloors(){return {outer:MC.hole1+2*MC.minMargin,center:MC.holeCenter+2*MC.minMargin}}
+function compileGlyphFab(glyph,ps,uMM){
+  const fl=fabFloors();let prims=[],raised=0,nodes=0;
+  for(const n of glyph.nodes){const x=n.c-1,y=n.r-1;let r0,floor;
+    if(n.kind==="center"){r0=ps.nodeRadius*(ps.centerScale||1);floor=fl.center/2/uMM}
+    else{const t=((n.s||0)+1)/2;r0=ps.nodeRadius*(1+FAB.nameMax*t);floor=fl.outer/2/uMM}
+    const r=Math.max(r0,floor);if(r>r0+1e-9)raised++;nodes++;prims.push(mkPrim(x,y,x,y,r,0))}
+  const wbar=(ps.bridgeMin+ps.bridgeMax)/2,k=FAB.contrast;
+  for(const c of glyph.caps){let w=c.v===1?wbar*2*k/(1+k):c.v===0?wbar*2/(1+k):wbar;if(c.dg)w*=ps.diagonalFactor;prims.push(mkPrim(c.ax-1,c.ay-1,c.bx-1,c.by-1,w,0))}
+  const bb=bboxOf(prims);prims=shiftPrims(prims,-bb.cx,-bb.cy);let B=0.5;
+  for(const p of prims)B=Math.max(B,Math.hypot(p.ax,p.ay)+p.r,Math.hypot(p.bx,p.by)+p.r);
+  return {prims,K:ps.smoothness,B,raised,nodes}}
+function fabPitch(ps){const h=MC.hole1,b=MC.minBridge,g=FAB.gap,fl=fabFloors().outer;
+  const rMax=ps.nodeRadius*(1+FAB.nameMax),rMin=ps.nodeRadius;
+  const parts={bridge:h+b,centre:(MC.holeCenter+h)/2+b,gap:Math.max(g+fl,rMax*2<1?g/(1-2*rMax):0)};
+  const uMin=Math.max(parts.bridge,parts.centre,parts.gap);const uFull=Math.max(uMin,fl/(2*rMin));
+  const rule=uMin===parts.centre?"reserved centre hole":uMin===parts.bridge?"paper bridge":"ball gap";
+  return {uMin,uFull,rule}}
+function fabLayout(scene,ps,spCard){const W=printW();const {uMin,uFull,rule}=fabPitch(ps);
+  const build=u=>{const glyphs=scene.slots.map(s=>compileGlyphFab(s.glyph,ps,u));const Bmax=Math.max(...glyphs.map(q=>q.B));
+    const RsMM=Bmax*u+MC.slotWall;return {u,glyphs,RsMM,width:4*spCard*W+2*RsMM}};
+  let f=FAB.fidelity;
+  if(FAB.auto){const ok=x=>build(uMin+x*(uFull-uMin)).width<=W-2;
+    if(ok(1))f=1;else if(!ok(0))f=0;else{let lo=0,hi=1;for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(ok(mid))lo=mid;else hi=mid}f=lo}}
+  const L=build(uMin+f*(uFull-uMin));
+  return {...L,fidelity:f,uMin,uFull,rule,W,uCard:L.u/W,Rs:L.RsMM/W}}
+function alignHoles(W){if(!MC.alignHoles)return [];const y=MC.headerMM+1+MC.hole1/2;return [{x:W/2-MC.alignSpacing/2,y},{x:W/2+MC.alignSpacing/2,y}]}
+function contentTop(){return MC.headerMM+(MC.alignHoles?MC.hole1+2:0)+2}
+function glyphNodes(scene,comp){return comp.ids.map((d,i)=>{const n=scene.slots[i].glyph.nodes.length;
+  return {owner:d.owner,nodes:d.prims.slice(0,n).map((p,k)=>({x:d.x+p.ax*d.sc,y:d.y+p.ay*d.sc,r:p.r*d.sc,center:k===0}))}})}
+let MC=cleanMachine(null),FAB=cleanFab(null);
+/* ============================== corner marks (scanning) ============================== */
+/* A dot in each corner of the pattern square and a ring at the top-left, so a phone finds the card and which way up it is.
+   Card units: the pattern square is 1 wide. The grid shrinks just enough to keep clear of them. */
+const MARK={inset:0.055,r:0.02,ro:0.026,ri:0.013,gap:0.02};
+let MARKS_ON=true;
+function markCenters(H){const a=MARK.inset;return [[a,a],[1-a,a],[1-a,H-a],[a,H-a]]}
+function markField(x,y,H){let f=1e9;const C=markCenters(H);for(let k=0;k<4;k++){const d=Math.hypot(x-C[k][0],y-C[k][1]);const v=k===0?Math.max(d-MARK.ro,MARK.ri-d):d-MARK.r;if(v<f)f=v}return f}
+/* scale for the grid spacing so the corner balls clear the marks. Rs: machine-safe slot ball radius (card units, fixed), or 0 */
+function markFit(st,g,H,sp,Rs){const big=Math.max(1,st.slotScale||1,1+(st.nameBallRange||0)),need=MARK.ro+MARK.gap;let s=1;
+  for(let it=0;it<60;it++){const S=sp*s,ox=(1-(g-1)*S)/2,oy=(H-(g-1)*S)/2;if(Math.hypot(ox-MARK.inset,oy-MARK.inset)-Math.max(st.nodeRadius*S*big,Rs||0)>=need)break;s*=0.99}return s}
 /*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build-scanner.js copies this part) */
 const ARCH={info:t=>{}};
 const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
@@ -663,9 +747,13 @@ function solveH(src,dst){const A=[],b=[];
 const applyH=(h,u,v)=>{const w=h[6]*u+h[7]*v+1;return [(h[0]*u+h[1]*v+h[2])/w,(h[3]*u+h[4]*v+h[5])/w]};
 /* A frame is four points found in the photo plus where they sit on the card: the card's corners, or its corner marks.
    Turn k (0..3) says which found point is the card's top-left. Points always run the same way round, so no mirror turns. */
-const srcOf=(kind,a)=>kind==="marks"?markCenters(a):[[0,0],[1,0],[1,a],[0,a]];
+/* Generator 2.0 machine cards: the pattern square spans the full 48 mm print width; above it a black header bar and the
+   alignment strip, below it a short tail. In pattern units (square = 1), the bright paper found by its edge runs from the
+   bottom of the header bar to the end of the tail. */
+const P2=(()=>{const W=printW(),top=contentTop();return {y0:(MC.headerMM-top)/W,top:-top/W,y1:1+2/W}})();
+const srcOf=(kind,a)=>kind==="marks"?markCenters(a):kind==="paper2"?[[0,P2.y0],[1,P2.y0],[1,P2.y1],[0,P2.y1]]:[[0,0],[1,0],[1,a],[0,a]];
 function turned(F,k){const o=[];for(let i=0;i<4;i++)o.push(F.img[(i+k)%4]);return {kind:F.kind,img:o,oriented:F.oriented}}
-const turnsOf=F=>F.oriented?[0]:[0,1,2,3];
+const turnsOf=F=>F.oriented?[0]:F.kind==="paper2"?[0,1,2,3].filter(k=>{const q=turned(F,k).img,d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);return d(q[0],q[3])>=d(q[0],q[1])}):[0,1,2,3];
 function cardQuad(F,aspect){const hm=solveH(srcOf(F.kind,aspect),F.img);return hm?[[0,0],[1,0],[1,aspect],[0,aspect]].map(([u,v])=>applyH(hm,u,v)):F.img}
 function rectify(g,w,h,F,W,aspect){const Hp=Math.round(W*aspect),hm=solveH(srcOf(F.kind,aspect),F.img);const o=new Float32Array(W*Hp);if(!hm)return {img:o,W,Hp};
   for(let j=0;j<Hp;j++){const v=(j+0.5)/W;for(let i=0;i<W;i++){const u=(i+0.5)/W;let [x,y]=applyH(hm,u,v);x-=0.5;y-=0.5;
@@ -690,19 +778,23 @@ function inkVec(comp,W,view){const img=rasterSync(comp,W,{mode:"preview",view,co
   for(let i=0;i<r.length;i++){const a=d[4*i+3]/255,l=(d[4*i]+d[4*i+1]+d[4*i+2])/3;r[i]=clamp01((PAPER[0]-l)/(PAPER[0]-INK[0]))*a}
   return unitVec(blur3(r,img.width,img.height))}
 function styleFor(kind,o){return validStyle(kind,o)?pickStyle(kind,o):{...STYLE_DEF[kind].defaults}}
+/* run fn with the machine profile and glyph settings an archive entry was made with (Generator 2.0), then restore */
+function withMachine(e,fn){const m0=MC,f0=FAB;try{if(e&&e.machine){MC=cleanMachine(e.machine);FAB=cleanFab((e.styles&&e.styles.glyph)||null)}return fn()}finally{MC=m0;FAB=f0}}
 function compOfEntry(e){const s=e.styles||{};
-  if(e.type==="personal"){const sp=styleFor("personal",s.personal);return {comp:compile(personalScene(e.inputs),sp,sp,!!e.marks),aspect:sp.cardAspect}}
+  if(e.type==="personal"){const sp=styleFor("personal",s.personal);return {comp:compile(personalScene(e.inputs),sp,sp,true,!!e.marks),aspect:sp.cardAspect}}
   const se=styleFor("event",s.event||e.style),sp=styleFor("personal",s.personal);const inp=e.inputs;
   const ev={date:inp.date,time:inp.time,layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})},people:(inp.people||[]).map(p=>({...p,env:p.env||[],dur:+p.dur||10}))};
-  return {comp:compile(eventScene(ev),se,sp,!!e.marks),aspect:se.cardAspect,scene:eventScene(ev)}}
+  /* entries without a machine profile come from Generator 1: drawn the old way, so cards printed then still read */
+  return withMachine(e,()=>{const scene=eventScene(ev),comp=compile(scene,se,sp,!e.machine,!!e.marks),W=printW(),top=contentTop();
+    return {comp,aspect:se.cardAspect,scene,nodes:comp.fab?glyphNodes(scene,comp):null,holeR:comp.fab?MC.hole1/2/W:0,paper:e.machine?{top:-top/W,bottom:se.cardAspect+2/W}:null}})}
 let ARCHIVE=[],REFS=[],GENERIC=[],GLYPHS=[],ROSTER=new Map();
 async function buildRefs(onProgress){
   const refs=[];let i=0;
-  for(const e of ARCHIVE){try{const {comp,aspect,scene}=compOfEntry(e);const n=e.type==="event"?(e.inputs.people||[]).length:0;
-      refs.push({kind:e.type,entry:e,comp,scene,aspect,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
+  for(const e of ARCHIVE){try{const ce=compOfEntry(e);compOfEntry.last=ce;const {comp,aspect,scene}=ce;const n=e.type==="event"?(e.inputs.people||[]).length:0;
+      const extra=compOfEntry.last||{};refs.push({kind:e.type,entry:e,comp,scene,aspect,nodes:extra.nodes||null,holeR:extra.holeR||0,paper:extra.paper||null,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
     if(++i%8===0){onProgress&&onProgress(i/ARCHIVE.length);await new Promise(r=>setTimeout(r,0))}}
   REFS=refs;
-  if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){for(const mk of [true,false]){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal,mk);GENERIC.push({kind:"personal-generic",reg,marks:mk,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})})}
+  if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){for(const mk of [true,false]){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal,true,mk);GENERIC.push({kind:"personal-generic",reg,marks:mk,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})})}
       if(reg%20===0)await new Promise(r=>setTimeout(r,0))}
     buildGlyphTemplates()}
   ROSTER=new Map();for(const e of ARCHIVE){if(e.type==="personal"&&e.inputs)addRoster(e.inputs.reg,e.inputs.name);if(e.type==="event")for(const p of (e.inputs.people||[]))addRoster(p.reg,p.name)}
@@ -725,12 +817,21 @@ function prepare(source){
 function scanFrame(fr){
   const D=fr.det,frames=[];
   const mk=findMarks(D.g,D.w,D.h);
-  if(mk)frames.push({kind:"marks",img:mk.pts.map(p=>[p[0]*fr.f,p[1]*fr.f]),oriented:mk.oriented,hidden:mk.hidden,alts:mk.alts&&mk.alts.map(a=>({hidden:a.hidden,img:a.pts.map(p=>[p[0]*fr.f,p[1]*fr.f])})),how:"corner marks "+mk.found+"/4"+(mk.oriented?", ring seen":"")});
+  const mf=m=>({kind:"marks",img:m.pts.map(p=>[p[0]*fr.f,p[1]*fr.f]),oriented:m.oriented,hidden:m.hidden,alts:m.alts&&m.alts.map(a=>({hidden:a.hidden,img:a.pts.map(p=>[p[0]*fr.f,p[1]*fr.f])})),how:"corner marks "+m.found+"/4"+(m.oriented?", ring seen":"")});
+  if(mk)frames.push(mf(mk));const nMarks=frames.length;
   let r=null;
   for(let t=0;t<2;t++){
     if(t===1){if(r&&(isFinalStatus(r.status)||r.status==="loose"))break;const det=detectCard(D.g,D.w,D.h);if(det.fail){if(!r)return {status:"nocard",message:mk?det.fail:"No card found. Fit the whole card in view, with its four corner marks."};break}
-      frames.push({kind:"corners",img:det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]),oriented:false,how:"card edge"})}
-    const F=frames[frames.length-1];if(!F)continue;const prev=r;r=matchFrame(fr,F);if(prev)r.tried=(prev.tried||[]).concat([{how:prev.how,status:prev.status,scores:prev.scores,score:prev.score}])}
+      /* a square card or a 48 × 58.5 mm (Generator 2.0) card: perspective blurs the two, so a shape in between tries both */
+      const q=det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]),qa=quadAspect(q);
+      if(qa<1.3)frames.push({kind:"corners",img:q,oriented:false,how:"card edge"});
+      if(qa>1.04)frames.push({kind:"paper2",img:q,oriented:false,how:"card edge (48 × 58.5 mm card)"})}
+    const fresh=t===0?frames.slice(0,nMarks):frames.slice(nMarks);
+    if(t===0&&mk&&mk.others)fresh.push(...mk.others.map(mf));
+    for(const F of fresh){if(t===0&&r&&isFinalStatus(r.status))break;const prev=r,cur=matchFrame(fr,F);
+      /* keep the better reading: a final one over anything else, then the higher score */
+      const better=!prev||(isFinalStatus(cur.status)&&(!isFinalStatus(prev.status)||(cur.score||0)>(prev.score||0)))||(!isFinalStatus(prev.status)&&prev.status!=="loose"&&cur.status==="loose");
+      r=better?cur:prev;const other=better?prev:cur;if(other)r.tried=(r.tried||[]).concat(other.tried||[],[{how:other.how,status:other.status,scores:other.scores,score:other.score}])}}
   return r}
 const isFinalStatus=s=>s==="event"||s==="personal";
 /* a mark under a finger: its place was guessed from the other three, which is off under perspective. Move just that corner to where the card pattern lines up best */
@@ -792,10 +893,14 @@ function findMarks(g,w,h){
   /* P runs TL, TR, BR, BL (clockwise on screen). Score how much it looks like the four marks of one card */
   const evalQ=(P,used)=>{for(let i=0;i<4;i++)if(crs(P[i],P[(i+1)%4],P[(i+2)%4])<=0)return null;
     const sd=[0,1,2,3].map(i=>dist(P[i],P[(i+1)%4]));if(Math.min(...sd)/Math.max(...sd)<0.4)return null;
-    const d02=dist(P[0],P[2]),d13=dist(P[1],P[3]),e=Math.hypot(P[0].x+P[2].x-P[1].x-P[3].x,P[0].y+P[2].y-P[1].y-P[3].y)/((d02+d13)/2);if(e>0.3)return null;
+    const d02=dist(P[0],P[2]),d13=dist(P[1],P[3]);if(Math.min(d02,d13)/Math.max(d02,d13)<0.6)return null;
+    /* every corner near square (a punched hole inside a glyph can otherwise make a thin kite with three real marks) */
+    for(let i=0;i<4;i++){const o=P[i],u=P[(i+1)%4],v=P[(i+3)%4],ux=u.x-o.x,uy=u.y-o.y,vx=v.x-o.x,vy=v.y-o.y;if(Math.abs(ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy))>0.7)return null}
+    const e=Math.hypot(P[0].x+P[2].x-P[1].x-P[3].x,P[0].y+P[2].y-P[1].y-P[3].y)/((d02+d13)/2);if(e>0.3)return null;
     const rs=used.map(c=>c.ring?c.r*0.77:c.r);if(Math.max(...rs)/Math.min(...rs)>1.9)return null;const per=(sd[0]+sd[1]+sd[2]+sd[3])/4/(rs.reduce((a,b)=>a+b,0)/rs.length);if(per<22||per>80)return null;
-    return e};
-  let best=null;const hyp=[];const take=(P,used,oriented)=>{const e=evalQ(P,used);if(e==null)return;const sc=e+0.12*(4-used.length)-(oriented?0.05:0),h={sc,P,oriented,found:used.length};hyp.push(h);if(!best||sc<best.sc)best=h};
+    /* the marks make a square: opposite sides about equal (a 2.0 card's alignment holes make a taller box with the bottom marks) */
+    const asp=(sd[0]+sd[2])/(sd[1]+sd[3]);return e+0.3*Math.abs(Math.log(asp))};
+  let best=null;const hyp=[];const take=(P,used,oriented)=>{const e=evalQ(P,used);if(e==null)return;const sc=e+0.25*(4-used.length)-(oriented?0.05:0),h={sc,P,oriented,found:used.length};hyp.push(h);if(!best||sc<best.sc)best=h};
   const fourth=(a,b,c)=>({x:a.x+c.x-b.x,y:a.y+c.y-b.y,r:b.r,h:true});/* point opposite b in the parallelogram a-b-c */
   const rings=C.filter(c=>c.ring).slice(0,6),dots=C.filter(c=>!c.ring).sort((a,b)=>b.r-a.r).slice(0,14);
   for(const R of rings){const ds=dots.filter(d=>{const q=d.r/(R.r*0.77),L=dist(R,d)/R.r;return q>0.5&&q<1.9&&L>15&&L<90});
@@ -811,7 +916,10 @@ function findMarks(g,w,h){
   if(!best)return null;const out=h=>{const hi=h.P.findIndex(p=>p.h);return {pts:h.P.map(p=>[p.x,p.y]),hidden:hi>=0?hi:null}};
   /* with a mark hidden, three marks can complete into more than one tidy card; keep the near-ties and let the pattern pick */
   const alts=best.found<4?hyp.filter(h=>h.found===best.found&&h.oriented===best.oriented&&h.sc<=best.sc+0.08).sort((a,b)=>a.sc-b.sc).slice(0,6).map(out):null;
-  return {...out(best),oriented:best.oriented,found:best.found,alts}}
+  /* other tidy sets of marks (a punched hole can stand in for a mark): tried in turn if the best one doesn't read */
+  const same=(a,b)=>a.P.every((p,i)=>Math.hypot(p.x-b.P[i].x,p.y-b.P[i].y)<3);
+  const others=[];for(const h of hyp.filter(h=>h!==best&&h.found>=3&&h.sc<=best.sc+0.2).sort((a,b)=>a.sc-b.sc)){if(others.length>=3)break;if(!same(h,best)&&!others.some(o=>same(o,h)))others.push(h)}
+  return {...out(best),oriented:best.oriented,found:best.found,alts,others:others.map(h=>({...out(h),oriented:h.oriented,found:h.found}))}}
 const TH={event:0.62,personal:0.72,present:0.5,ambiguous:0.025};
 function quadAspect(q){const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const a=(d(q[0],q[1])+d(q[2],q[3]))/2,b=(d(q[1],q[2])+d(q[3],q[0]))/2;return Math.max(a,b)/Math.min(a,b)}
 /* brightness of the surface just outside the card: a bright surface shows through empty holes and looks like a filled ID */
@@ -836,15 +944,26 @@ function glyphAgreement(fr,F,ref){const W=320,norm=normalizeCard(rectify(fr.g,fr
   return n?sum/n:0}
 function eventResult(fr,top,second,bg){
   const ref=top.ref,e=ref.entry,comp=ref.comp,al=top.al;
+  if(ref.paper){const hm=solveH(srcOf(al.frame.kind,ref.aspect),al.frame.img);if(hm)bg=surroundLevel(fr,[[0,ref.paper.top],[1,ref.paper.top],[1,ref.paper.bottom],[0,ref.paper.bottom]].map(([u,v])=>applyH(hm,u,v)))}
   const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,al.frame,HI_W,ref.aspect));
   /* an empty hole shows the surface: judge each ID halfway between how bright the surface looks and a white ID */
   const bgN=bg==null?0:clamp01((bg-norm.ink)/Math.max(0.05,norm.paper-norm.ink)),cutoff=Math.max(TH.present,(1+bgN)/2);
   const px=1/HI_W,slots=[];
-  /* a filled ID is bright; an empty hole shows the dark surface. Use the brighter half of the ID's pixels so a slight misalignment doesn't hide a thin ID */
+  if(ref.nodes){/* Generator 2.0: a seat that is here covers the holes punched at its glyph balls with its own white glyph */
+    /* the card can sit a little off where the pattern says: look for the darkest small disc near each hole. A seat that is here
+       leaves it all white, so the darkest disc stays bright; an open hole shows up dark wherever it sits in the window */
+    const rr=ref.holeR*0.5*HI_W,reach=ref.holeR*0.5*HI_W,step=Math.max(1,reach/3);
+    const disc=(cx,cy)=>{let sum=0,cnt=0;for(let j=Math.floor(cy-rr);j<=Math.ceil(cy+rr);j++)for(let i=Math.floor(cx-rr);i<=Math.ceil(cx+rr);i++){if(i<0||j<0||i>=norm.W||j>=norm.Hp)continue;if((i+0.5-cx)**2+(j+0.5-cy)**2>rr*rr)continue;sum+=norm.n[j*norm.W+i];cnt++}return cnt?sum/cnt:null};
+    for(const gl of ref.nodes){const means=[];for(const n of gl.nodes){if(n.center)continue;const cx=n.x*HI_W,cy=n.y*HI_W;let lo=null;
+        for(let dy=-reach;dy<=reach+1e-6;dy+=step)for(let dx=-reach;dx<=reach+1e-6;dx+=step){if(dx*dx+dy*dy>reach*reach+1e-6)continue;const m=disc(cx+dx,cy+dy);if(m!=null&&(lo==null||m<lo))lo=m}
+        if(lo!=null)means.push(lo)}
+      means.sort((a,b)=>a-b);const v=means.length?means[Math.floor(means.length/2)]:0;const d=comp.ids.find(q=>q.owner===gl.owner)||{x:0,y:0,S:0};
+      slots.push({owner:gl.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}
+  else{/* a filled ID is bright; an empty hole shows the dark surface. Use the brighter half of the ID's pixels so a slight misalignment doesn't hide a thin ID */
   for(const d of comp.ids){const vals=[];const x0=Math.max(0,Math.floor((d.x-d.S)*HI_W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S)*HI_W)),y0=Math.max(0,Math.floor((d.y-d.S)*HI_W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S)*HI_W));
     for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;if(idField(d,x,y)<-0.5*px)vals.push(norm.n[j*norm.W+i])}
     vals.sort((a,b)=>b-a);const half=vals.slice(0,Math.max(1,Math.ceil(vals.length/2)));const v=vals.length?half.reduce((s,x)=>s+x,0)/half.length:0;
-    slots.push({owner:d.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}
+    slots.push({owner:d.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}
   const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
   const amb=second&&second.ref.entry!==e?{title:second.ref.entry.title||"another event"}:null;
   /* on a light surface an empty hole looks just like a filled ID, so who is here can't be read */
