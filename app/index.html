@@ -87,6 +87,7 @@ input,textarea{width:100%;font:400 16px/1.4 var(--ui);padding:13px 14px;border:1
 input:focus,textarea:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 1px var(--ink)}
 textarea{resize:vertical}
 .err{font-weight:600;font-size:14px;margin:10px 0 0;min-height:1px}
+.voices{display:grid;gap:10px}.vrow{display:grid;gap:4px}.vrow span{font-weight:600;font-size:14px}.vrow audio{width:100%;height:36px}
 .landing{position:relative;isolation:isolate}
 .landing>*:not(.lp-art){position:relative;z-index:1}
 .lp-art{position:absolute;z-index:0;top:-6px;bottom:-40px;left:calc(-1*max(22px,env(safe-area-inset-left,0px)));right:calc(-1*max(22px,env(safe-area-inset-left,0px)));pointer-events:none;overflow:hidden}
@@ -661,6 +662,18 @@ async function openSiteArchive(code){let j;
     const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b64bytes(j.salt),iterations:j.iter},base,{name:"AES-GCM",length:256},false,["decrypt"]);
     const a=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64bytes(j.iv)},key,b64bytes(j.ct))));
     return Array.isArray(a)?{status:"ok",entries:a}:{status:"bad"}}catch(e){return {status:"bad"}}}
+/* recordings: each one is its own encrypted file, data/audio/<id>.bin (12-byte iv, then AES-GCM ciphertext). Its random key
+   is kept inside the encrypted archive entry (person.rec={id,mime,key}), so only a browser that opened the archive can play it,
+   and a phone downloads a recording only when its owner is in the stack. rec.data (a data: URL) is a recording not yet uploaded. */
+const AUDIO_DIR="../data/audio/",audioURLs=new Map();
+async function recordingURL(rec){if(!rec)return null;
+  if(typeof rec.data==="string"&&/^data:audio\//.test(rec.data))return rec.data;
+  if(!/^[0-9a-f]{16,64}$/.test(String(rec.id||""))||!rec.key||!(window.crypto&&crypto.subtle))return null;
+  if(audioURLs.has(rec.id))return audioURLs.get(rec.id);
+  try{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;const buf=new Uint8Array(await r.arrayBuffer());
+    const key=await crypto.subtle.importKey("raw",b64bytes(rec.key),"AES-GCM",false,["decrypt"]);
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},key,buf.slice(12));
+    const url=URL.createObjectURL(new Blob([pt],{type:rec.mime||"audio/mpeg"}));audioURLs.set(rec.id,url);return url}catch(e){return null}}
 /*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build.js copies this part) */
 const ARCH={info:t=>{},lock:status=>{}};
 const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
@@ -999,7 +1012,7 @@ function eventResult(fr,top,second,bg){
     for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;if(idField(d,x,y)<-0.5*px)vals.push(norm.n[j*norm.W+i])}
     vals.sort((a,b)=>b-a);const half=vals.slice(0,Math.max(1,Math.ceil(vals.length/2)));const v=vals.length?half.reduce((s,x)=>s+x,0)/half.length:0;
     slots.push({owner:d.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}
-  const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
+  const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,rec:p.rec||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
   const amb=second&&second.ref.entry!==e?{title:second.ref.entry.title||"another event"}:null;
   /* on a light surface an empty hole looks just like a filled ID, so who is here can't be read */
   const brightBg=bgN>0.62;if(brightBg){people.forEach(p=>p.present=null);slots.forEach(s=>s.present=null)}
@@ -1057,7 +1070,7 @@ async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())
 async function unlockArchive(code){if(!normCode(code))return "Enter the event code.";saveCode(code);await loadArchive();
   return ARCH.site==="ok"?"":ARCH.site==="nocrypto"?"This browser can't open the archive. Open the page over https.":"That code doesn't open the archive. Check it and try again."}
 async function clearImported(){try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}ARCH.extra=[];await loadArchive()}
-return {prepare,scanFrame,loadArchive,importArchive,clearImported,unlockArchive,ARCH,archive:()=>ARCHIVE,MAX_REG};
+return {prepare,scanFrame,loadArchive,importArchive,clearImported,unlockArchive,recordingURL,ARCH,archive:()=>ARCHIVE,MAX_REG};
 })();
 </script>
 <script>
@@ -1501,12 +1514,18 @@ function scResult(r){SC.last=r;
  const e=r.entry,inp=e.inputs,when=[inp.date,inp.time].filter(Boolean).join(' · ');
  const list=r.people.map(p=>({reg:p.reg,name:nameOf(p.reg,p.name),here:p.present,note:p.present===true?'Here now':p.present===false?'Not in this stack':'Can’t tell on this surface'}));
  list.sort((a,b)=>(b.here===true)-(a.here===true));
- peopleSheet(e.title||'Event card',`${when?when+' · ':''}${list.length} ${list.length===1?'person':'people'} on this card.${r.brightBg?' Who is here can’t be read on a light surface; lay the cards on something dark to see it.':''}${r.ambiguous?' It also looks like '+r.ambiguous.title+'.':''}`,list,true)}
-function peopleSheet(title,text,list,many){SC.pick=list;
+ /* voices: only the people in this stack can be heard; everyone's, only when everyone is here */
+ const here=r.brightBg?[]:r.people.filter(p=>p.present===true),voices=here.filter(p=>p.rec||(p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio))),all=here.length===r.people.length;
+ const vh=voices.length?`<h3 class="lab" style="margin-top:20px">${all?'Everyone is here. All voices are unlocked':'Voices of the people here'}</h3><div class="voices">${voices.map(p=>`<div class="vrow"><span>${esc(nameOf(p.reg,p.name))}</span><audio controls preload="none" data-v="${p.i}"></audio></div>`).join('')}</div>${voices.length>1?`<button class="btn" data-act="playvoices" style="margin-top:10px">${all?'Play the whole meeting':'Play everyone here'}</button>`:''}`
+   :here.length?`<p class="fine" style="margin-top:16px">${r.people.some(p=>p.rec||p.audio)?'The people here have no recordings linked yet.':'No recordings are linked to this meeting yet.'}</p>`:'';
+ peopleSheet(e.title||'Event card',`${when?when+' · ':''}${list.length} ${list.length===1?'person':'people'} on this card.${r.brightBg?' Who is here can’t be read on a light surface; lay the cards on something dark to see it.':''}${r.ambiguous?' It also looks like '+r.ambiguous.title+'.':''}`,list,true,vh);
+ SC.voicesReady=[...document.querySelectorAll('#sheet audio[data-v], .sc audio[data-v]')].map(async a=>{const p=r.people[+a.dataset.v];const url=p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)?p.audio:ENG&&await ENG.recordingURL(p.rec);
+   if(url)a.src=url;else a.replaceWith(Object.assign(document.createElement('p'),{className:'fine',textContent:'This recording couldn’t be opened.'}))})}
+function peopleSheet(title,text,list,many,extra){SC.pick=list;
  openSheet(`<div class="top"><h2 class="d3">${esc(title)}</h2><button class="ib" data-act="close" aria-label="Close">${IC.close}</button></div>
  <p class="fine" style="margin-top:0">${esc(text)}</p>
  <div class="sgl">${list.map((p,i)=>`<button data-act="keepone" data-i="${i}"><b>${esc(p.name||'Card No. '+p.reg)}</b><span>${esc(p.note||'')}</span><em>No. ${esc(p.reg)}</em></button>`).join('')}</div>
- ${many&&list.filter(p=>p.here===true).length>1?`<button class="btn pri" data-act="keephere" style="margin-top:18px">Keep everyone who is here</button>`:''}`,title)}
+ ${many&&list.filter(p=>p.here===true).length>1?`<button class="btn pri" data-act="keephere" style="margin-top:18px">Keep everyone who is here</button>`:''}${extra||''}`,title)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){SC.resume=!!SC.stream;camStop()}else if(SC.resume&&UI.screen==='scan'){SC.resume=false;camStart()}});
 
 /* ================= sheets and toasts ================= */
@@ -1526,6 +1545,7 @@ function sharedSheet(){const ev=curEv(),m=new Map();ev.encounters.forEach(e=>e.p
 function enterGuest(){if(!DB.guest)DB.guest=guestMuseum();DB.session={kind:'guest'};if(!UI.ev||!DB.guest.events.find(e=>e.code===UI.ev))UI.ev='CHI27'}
 function openEvent(code){UI.ev=code;UI.tag=null;UI.day='all';UI.v=UI.v||'map';go('event')}
 const ACT={
+ playvoices:async()=>{await Promise.all(SC.voicesReady||[]);const els=[...document.querySelectorAll('.sc audio[src]')];let i=0;const next=()=>{if(i>=els.length)return;const a=els[i++];a.onended=next;a.play().catch(()=>{})};next()},
  go:el=>go(el.dataset.to),
  guest:()=>{enterGuest();go('museum')},
  jump:el=>{const to=el.dataset.to;

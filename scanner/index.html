@@ -431,6 +431,18 @@ async function openSiteArchive(code){let j;
     const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b64bytes(j.salt),iterations:j.iter},base,{name:"AES-GCM",length:256},false,["decrypt"]);
     const a=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64bytes(j.iv)},key,b64bytes(j.ct))));
     return Array.isArray(a)?{status:"ok",entries:a}:{status:"bad"}}catch(e){return {status:"bad"}}}
+/* recordings: each one is its own encrypted file, data/audio/<id>.bin (12-byte iv, then AES-GCM ciphertext). Its random key
+   is kept inside the encrypted archive entry (person.rec={id,mime,key}), so only a browser that opened the archive can play it,
+   and a phone downloads a recording only when its owner is in the stack. rec.data (a data: URL) is a recording not yet uploaded. */
+const AUDIO_DIR="../data/audio/",audioURLs=new Map();
+async function recordingURL(rec){if(!rec)return null;
+  if(typeof rec.data==="string"&&/^data:audio\//.test(rec.data))return rec.data;
+  if(!/^[0-9a-f]{16,64}$/.test(String(rec.id||""))||!rec.key||!(window.crypto&&crypto.subtle))return null;
+  if(audioURLs.has(rec.id))return audioURLs.get(rec.id);
+  try{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;const buf=new Uint8Array(await r.arrayBuffer());
+    const key=await crypto.subtle.importKey("raw",b64bytes(rec.key),"AES-GCM",false,["decrypt"]);
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},key,buf.slice(12));
+    const url=URL.createObjectURL(new Blob([pt],{type:rec.mime||"audio/mpeg"}));audioURLs.set(rec.id,url);return url}catch(e){return null}}
 /* ======== END CORE ======== */
 
 /* ============================== scanner ============================== */
@@ -773,7 +785,7 @@ function eventResult(fr,top,second,bg){
     for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;if(idField(d,x,y)<-0.5*px)vals.push(norm.n[j*norm.W+i])}
     vals.sort((a,b)=>b-a);const half=vals.slice(0,Math.max(1,Math.ceil(vals.length/2)));const v=vals.length?half.reduce((s,x)=>s+x,0)/half.length:0;
     slots.push({owner:d.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}
-  const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
+  const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,rec:p.rec||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
   const amb=second&&second.ref.entry!==e?{title:second.ref.entry.title||"another event"}:null;
   /* on a light surface an empty hole looks just like a filled ID, so who is here can't be read */
   const brightBg=bgN>0.62;if(brightBg){people.forEach(p=>p.present=null);slots.forEach(s=>s.present=null)}
@@ -895,11 +907,11 @@ function renderResult(r){const box=$("result");box.hidden=false;let h="";
     h+='<div class="people">';
     ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+' · '+escapeHtml(p.dur)+' s recording</div></div>'+
       '<span class="badge '+(pres?'here':'away')+'">'+(pres===null?(r.brightBg?'unknown':'no slot'):pres?'here':'not here')+'</span>'+
-      (pres&&p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)?'<audio controls preload="none" src="'+escapeHtml(p.audio)+'"></audio>':'')+'</div>'});
+      (pres&&hasVoice(p)?'<audio controls preload="none" data-v="'+p.i+'"></audio>':'')+'</div>'});
     h+='</div>';
-    const unlocked=here.filter(p=>p.audio);
-    if(unlocked.length>1)h+='<div class="row"><button class="btn primary" id="playAll">Play voices in speaking order</button></div>';
-    if(here.length&&!unlocked.length)h+='<p class="note">No voice files are linked to this event yet, so there is nothing to play. The archive stores each recording\'s length and loudness only.</p>';
+    const unlocked=r.brightBg?[]:here.filter(hasVoice);
+    if(unlocked.length>1)h+='<div class="row"><button class="btn primary" id="playAll">'+(unlocked.length===n?"Play the whole meeting":"Play the voices of everyone here")+'</button></div>';
+    if(here.length&&!unlocked.length&&!r.brightBg)h+='<p class="note">'+(ps.some(hasVoice)?'The people here have no recordings linked yet, so there is nothing to play.':'No recordings are linked to this meeting yet, so there is nothing to play.')+'</p>';
   }else if(r.status==="personal"){
     h+='<h2>Personal ID card</h2>';
     if(r.cands.length===1){const c=r.cands[0];h+='<p class="title">ID #'+c.reg+(c.names.length?" · "+escapeHtml(c.names.join(", ")):"")+'</p>'+(c.names.length?'':'<p class="note">This ID isn\'t in the archive yet.</p>')}
@@ -911,8 +923,13 @@ function renderResult(r){const box=$("result");box.hidden=false;let h="";
     h+='<p class="note">To see the date and play voices, import the archive that has this event.</p>';
   }
   box.innerHTML=h;
-  const pa=$("playAll");if(pa)pa.onclick=()=>playSequence(r.people.filter(p=>p.present&&p.audio))}
-function playSequence(list){const els=[...document.querySelectorAll("#result audio")];if(!els.length)return;let i=0;const next=()=>{if(i>=els.length)return;const a=els[i++];a.onended=next;a.play().catch(()=>{})};next()}
+  /* only the people in the stack get a player; their recordings are fetched and decrypted now */
+  const ready=[...box.querySelectorAll("audio[data-v]")].map(async a=>{const p=r.people[+a.dataset.v];const url=await voiceURL(p);
+    if(url)a.src=url;else a.replaceWith(Object.assign(document.createElement("p"),{className:"note",textContent:"This recording couldn't be opened."}))});
+  const pa=$("playAll");if(pa)pa.onclick=async()=>{await Promise.all(ready);playSequence()}}
+const hasVoice=p=>!!(p.rec||(p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)));
+async function voiceURL(p){if(p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio))return p.audio;return recordingURL(p.rec)}
+function playSequence(){const els=[...document.querySelectorAll("#result audio[src]")];if(!els.length)return;let i=0;const next=()=>{if(i>=els.length)return;const a=els[i++];a.onended=next;a.play().catch(()=>{})};next()}
 function showDebug(r){const c=$("dbgRect"),ctx=c.getContext("2d");ctx.clearRect(0,0,c.width,c.height);let t="";
   if(r.norm){const n=r.norm,img=ctx.createImageData(n.W,n.Hp);for(let i=0;i<n.n.length;i++){const v=n.n[i]*255;img.data[4*i]=img.data[4*i+1]=img.data[4*i+2]=v;img.data[4*i+3]=255}
     const tmp=document.createElement("canvas");tmp.width=n.W;tmp.height=n.Hp;tmp.getContext("2d").putImageData(img,0,0);c.height=Math.round(c.width*n.Hp/n.W);ctx.drawImage(tmp,0,0,c.width,c.height);
