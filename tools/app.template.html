@@ -342,8 +342,8 @@ label.btn{display:flex;margin-top:10px;font:600 16px/1.2 var(--ui)}
 </div>
 
 <script>
-/* ======== the TangibleQR reader: the generator's drawing code and the scanner engine, copied in by tools/build-scanner.js.
-   Edit "TangibleQR Generator.html" and tools/scanner.template.html, then rebuild. ======== */
+/* ======== the TangibleQR reader: the generator's drawing code and the scanner engine, copied in by tools/build.js.
+   Edit generator/index.html and tools/scanner.template.html, then rebuild. ======== */
 window.TQREngine=(()=>{"use strict";
 /*@@CORE@@*/
 /*@@ENGINE@@*/
@@ -750,7 +750,7 @@ window.TangibleQR={receive};
 const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'Preparing the card archive.',last:null};
 const ENG=window.TQREngine;
 if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
-else SC.info='The card reader is not built into this copy. Run tools/build-scanner.js.';
+else SC.info='The card reader is not built into this copy. Run tools/build.js.';
 const scMsg=t=>{const el=$('#sc-msg');if(el)el.textContent=t};
 async function camStart(){if(!ENG)return;if(!window.isSecureContext)return scMsg('The live camera needs a secure (https) link. Take a photo instead.');
  try{SC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}

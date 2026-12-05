@@ -111,7 +111,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
 
 <script>
 "use strict";
-/* ======== BEGIN CORE: copied verbatim from "TangibleQR Generator.html" (style, geometry, raster, scenes). Rebuild with tools/build-scanner.js ======== */
+/* ======== BEGIN CORE: copied verbatim from generator/index.html (style, geometry, raster, scenes). Rebuild with tools/build.js ======== */
 /* ============================== style.js ============================== */
 const STYLE_DEF={
   event:{key:"mcg-style",file:"event-style",defaults:{nodeRadius:0.45,bridgeMin:0.12,bridgeMax:0.28,diagonalFactor:0.84,smoothness:0.22,slotScale:1.15,idRatio:0.62,gridMargin:0.14,cardAspect:1},
@@ -414,7 +414,7 @@ function markFit(st,g,H,sp,Rs){const big=Math.max(1,st.slotScale||1,1+(st.nameBa
 
 /* ============================== scanner ============================== */
 const $=id=>document.getElementById(id);
-/*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build-scanner.js copies this part) */
+/*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build.js copies this part) */
 const ARCH={info:t=>{}};
 const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
 const ARCH_SCAN_KEY="tqr-scanner-archive";
@@ -792,7 +792,7 @@ async function loadArchive(){
   const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
   add(lsRead("mcg-archive"),"the generator in this browser");
   add(lsRead(ARCH_SCAN_KEY).concat(ARCH.extra||[]),"imported files");
-  try{const r=await fetch("archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
+  try{const r=await fetch("../data/archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
   ARCHIVE=all;
   ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
   await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));

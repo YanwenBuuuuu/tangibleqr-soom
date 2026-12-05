@@ -342,8 +342,8 @@ label.btn{display:flex;margin-top:10px;font:600 16px/1.2 var(--ui)}
 </div>
 
 <script>
-/* ======== the TangibleQR reader: the generator's drawing code and the scanner engine, copied in by tools/build-scanner.js.
-   Edit "TangibleQR Generator.html" and tools/scanner.template.html, then rebuild. ======== */
+/* ======== the TangibleQR reader: the generator's drawing code and the scanner engine, copied in by tools/build.js.
+   Edit generator/index.html and tools/scanner.template.html, then rebuild. ======== */
 window.TQREngine=(()=>{"use strict";
 /* ============================== style.js ============================== */
 const STYLE_DEF={
@@ -643,7 +643,7 @@ function markField(x,y,H){let f=1e9;const C=markCenters(H);for(let k=0;k<4;k++){
 /* scale for the grid spacing so the corner balls clear the marks. Rs: machine-safe slot ball radius (card units, fixed), or 0 */
 function markFit(st,g,H,sp,Rs){const big=Math.max(1,st.slotScale||1,1+(st.nameBallRange||0)),need=MARK.ro+MARK.gap;let s=1;
   for(let it=0;it<60;it++){const S=sp*s,ox=(1-(g-1)*S)/2,oy=(H-(g-1)*S)/2;if(Math.hypot(ox-MARK.inset,oy-MARK.inset)-Math.max(st.nodeRadius*S*big,Rs||0)>=need)break;s*=0.99}return s}
-/*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build-scanner.js copies this part) */
+/*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build.js copies this part) */
 const ARCH={info:t=>{}};
 const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
 const ARCH_SCAN_KEY="tqr-scanner-archive";
@@ -1021,7 +1021,7 @@ async function loadArchive(){
   const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
   add(lsRead("mcg-archive"),"the generator in this browser");
   add(lsRead(ARCH_SCAN_KEY).concat(ARCH.extra||[]),"imported files");
-  try{const r=await fetch("archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
+  try{const r=await fetch("../data/archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
   ARCHIVE=all;
   ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
   await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));
@@ -1438,7 +1438,7 @@ window.TangibleQR={receive};
 const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'Preparing the card archive.',last:null};
 const ENG=window.TQREngine;
 if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
-else SC.info='The card reader is not built into this copy. Run tools/build-scanner.js.';
+else SC.info='The card reader is not built into this copy. Run tools/build.js.';
 const scMsg=t=>{const el=$('#sc-msg');if(el)el.textContent=t};
 async function camStart(){if(!ENG)return;if(!window.isSecureContext)return scMsg('The live camera needs a secure (https) link. Take a photo instead.');
  try{SC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}

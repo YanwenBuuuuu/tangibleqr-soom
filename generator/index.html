@@ -859,9 +859,9 @@ $("saveArchive").onclick=async()=>{const entry=entryFromState();
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
   else saveLocal(entry)};
 function saveLocal(entry){const a=localArchive();a.unshift({...entry,id:"l"+Date.now()});if(!lsSet("mcg-archive",JSON.stringify(a))){toast("Browser storage is full or unavailable");return}if(archiveMode==="local"){archiveItems=a;renderArchive()}toast("Saved in this browser")}
-/* sample patterns published with the site (archive.json): the scanner and app already know them, so cards printed from them scan */
+/* sample patterns published with the site (data/archive.json): the scanner and app already know them, so cards printed from them scan */
 let SAMPLES=[];
-async function loadSamples(){try{const r=await fetch("archive.json",{cache:"no-store"});if(!r.ok)return;const j=await r.json();if(!Array.isArray(j))return;
+async function loadSamples(){try{const r=await fetch("../data/archive.json",{cache:"no-store"});if(!r.ok)return;const j=await r.json();if(!Array.isArray(j))return;
   SAMPLES=j.filter(x=>x&&(x.type==="event"||x.type==="personal")&&x.inputs).map((x,i)=>({...x,id:"sample"+i,sample:true}));renderArchive()}catch(e){}}
 const allArchive=()=>archiveItems.concat(SAMPLES);
 function renderArchive(){const grid=$("archiveGrid");
