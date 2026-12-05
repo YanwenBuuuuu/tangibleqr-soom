@@ -64,48 +64,43 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
 .dbg{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
 .dbg canvas{width:200px;height:auto;border-radius:6px;background:#000}
 .mono{font:12px var(--font-mono);color:var(--muted);white-space:pre-wrap;margin:0}
-[hidden]{display:none!important}
+[hidden],.status:empty,.note:empty,.err:empty{display:none!important}
 </style>
 </head>
 <body>
 <header>
   <h1>TangibleQR Scanner</h1>
-  <p>Scan one memory card, or a stack of cards, to bring back the event and the voices of the people who are here.</p>
 </header>
 <div class="wrap">
   <div class="viewer" id="viewer">
     <video id="video" playsinline muted hidden></video>
     <img id="photo" alt="Scanned photo" hidden>
     <canvas id="overlay"></canvas>
-    <div class="empty" id="viewerEmpty">Place the card on a dark surface, then start the camera or take a photo.</div>
-    <div class="hint" id="hint" hidden>Fit the whole card in view. Dark surface underneath.</div>
+    <div class="empty" id="viewerEmpty">Card on a dark surface</div>
   </div>
   <div class="row">
     <button class="btn primary" id="camBtn">Start camera</button>
     <button class="btn" id="torchBtn" hidden aria-pressed="false">Light</button>
-    <span class="btn" id="photoBtn">Take or choose a photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Take or choose a photo"></span>
+    <span class="btn" id="photoBtn">Photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Take or choose a photo"></span>
     <button class="btn" id="againBtn" hidden>Scan again</button>
   </div>
-  <p class="note" id="secureNote" hidden>The live camera only opens on a secure (https) link. Taking a photo works anywhere and opens the camera on a phone.</p>
+  <p class="note" id="secureNote" hidden>The live camera needs https. Use Photo.</p>
   <p class="status" id="status" role="status" aria-live="polite"></p>
 
   <section class="panel" id="result" hidden aria-live="polite"></section>
 
-  <section class="panel">
-    <h2>Archive</h2>
-    <p class="note" id="archInfo">Loading the archive.</p>
-    <form id="codeForm" class="codeform" hidden><label for="codeIn">Event code</label><input id="codeIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Open archive</button></form>
-    <p class="note" id="codeErr" aria-live="polite"></p>
-    <div class="row">
-      <span class="btn small">Import archive JSON<input type="file" id="archIn" accept=".json,application/json" aria-label="Import archive JSON"></span>
-      <button class="btn small" id="archClear">Remove imported entries</button>
-    </div>
-    <p class="err" id="archErr"></p>
-    <p class="note">Cards are matched against the archive by redrawing each saved event with the generator and comparing shapes. Export the archive from the generator's Archive tab and import it here, or open this page from the same site as the generator.</p>
-  </section>
+  <p class="note" id="archInfo" aria-live="polite"></p>
+  <form id="codeForm" class="codeform" hidden><label for="codeIn">Event code</label><input id="codeIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Open</button></form>
+  <p class="err" id="codeErr" aria-live="polite"></p>
 
   <details class="panel" id="dbgBox">
-    <summary>Scan details</summary>
+    <summary>Details</summary>
+    <p class="mono" id="archSum"></p>
+    <div class="row">
+      <span class="btn small">Import archive JSON<input type="file" id="archIn" accept=".json,application/json" aria-label="Import archive JSON"></span>
+      <button class="btn small" id="archClear">Remove imported</button>
+    </div>
+    <p class="err" id="archErr"></p>
     <div class="dbg"><canvas id="dbgRect" width="240" height="240" aria-label="Straightened card"></canvas><pre class="mono" id="dbgText"></pre></div>
   </details>
 </div>
@@ -182,8 +177,8 @@ function detectCardBy(g,w,h,global){
       if(y>0&&bin[p-w]&&!lab[p-w]){lab[p-w]=cur;stack[sp++]=p-w}
       if(y<h-1&&bin[p+w]&&!lab[p+w]){lab[p+w]=cur;stack[sp++]=p+w}}
     const score=size*(touch>0.08*(w+h)?0.1:1);const c={label:cur,size,touch,score,cx:sx/size,cy:sy/size};comps.push(c);if(!best||score>best.score)best=c}
-  if(!best||best.size<0.008*w*h)return {fail:"No card found. Put the card on a dark surface and fit it in view."};
-  if(best.touch>0.08*(w+h))return {fail:"Move back so the whole card is in view, and use a dark surface. A light surface blends into the card."};
+  if(!best||best.size<0.008*w*h)return {fail:"No card found."};
+  if(best.touch>0.08*(w+h))return {fail:"Fit the whole card in view, on a dark surface."};
   /* the pattern can reach close to the card edge and cut the paper into pieces: gather the pieces that sit around the main one */
   const edgePts=sel=>{const pts=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x,L=lab[p];if(!L||!sel.has(L))continue;
     if(x===0||y===0||x===w-1||y===h-1||lab[p-1]!==L||lab[p+1]!==L||lab[p-w]!==L||lab[p+w]!==L)pts.push([x+0.5,y+0.5])}return pts};
@@ -499,10 +494,11 @@ async function loadArchive(){
   const site=await openSiteArchive(savedCode());ARCH.site=site.status;if(site.status==="ok")add(site.entries,"this site's archive");else if(site.status==="bad")saveCode("");
   ARCH.lock(site.status);
   ARCHIVE=all;
-  ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
-  await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));
+  ARCH.info(all.length?"Getting cards ready…":"");
+  if(all.length)await buildRefs(p=>ARCH.info("Getting cards ready… "+Math.round(p*100)+"%"));
   const ne=all.filter(x=>x.type==="event").length;
-  ARCH.info(all.length?(ne+" event"+(ne===1?"":"s")+" and "+(all.length-ne)+" personal pattern"+(all.length-ne===1?"":"s")+" ready ("+archSources.join(", ")+")."):"The archive is empty. Import an archive JSON exported from the generator. Without it, the scanner can only read ID numbers.");
+  ARCH.summary=all.length?(ne+" event"+(ne===1?"":"s")+", "+(all.length-ne)+" personal ("+archSources.join(", ")+")"):"none";
+  ARCH.info("");
 }
 /* add entries from an archive JSON file exported by the generator. Resolves to an error message, or "" */
 async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())}catch(err){return "That file isn't valid JSON. Export the archive from the generator and try again."}
@@ -515,9 +511,9 @@ async function unlockArchive(code){if(!normCode(code))return "Enter the event co
   return ARCH.site==="ok"?"":ARCH.site==="nocrypto"?"This browser can't open the archive. Open the page over https.":"That code doesn't open the archive. Check it and try again."}
 async function clearImported(){try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}ARCH.extra=[];await loadArchive()}
 /*@@ENGINE-END@@*/
-ARCH.info=t=>$("archInfo").textContent=t;
-const LOCK_MSG={locked:"This site's archive is locked. Enter the event code once to use it.",bad:"That code doesn't open the archive.",nocrypto:"This site's archive is locked, and this browser can only open it over https. Use the https link."};
-ARCH.lock=status=>{$("codeForm").hidden=!(status==="locked"||status==="bad");$("codeErr").textContent=LOCK_MSG[status]||""};
+ARCH.info=t=>{$("archInfo").textContent=t;$("archSum").textContent="Archive: "+(ARCH.summary||"loading")};
+const LOCK_MSG={locked:"",bad:"That code doesn't open the archive.",nocrypto:"The archive opens only over https."};
+ARCH.lock=status=>{$("codeForm").hidden=!(status==="locked"||status==="bad"||status==="nocrypto");$("codeErr").textContent=LOCK_MSG[status]||""};
 $("codeForm").addEventListener("submit",async e=>{e.preventDefault();$("codeErr").textContent="Opening…";const err=await unlockArchive($("codeIn").value);$("codeErr").textContent=err;if(!err)$("codeIn").value=""});
 $("archIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("archErr").textContent="";
   $("archErr").textContent=await importArchive(f);if(lastFrame)runScan(lastFrame)});
@@ -535,14 +531,14 @@ async function startCamera(){
   const track=stream.getVideoTracks()[0],caps=track&&track.getCapabilities?track.getCapabilities():{};
   if(caps.focusMode&&caps.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{});
   torchOn=false;$("torchBtn").hidden=!caps.torch;$("torchBtn").setAttribute("aria-pressed","false");
-  video.srcObject=stream;video.hidden=false;photo.hidden=true;$("viewerEmpty").hidden=true;$("hint").hidden=false;await video.play().catch(()=>{});
+  video.srcObject=stream;video.hidden=false;photo.hidden=true;$("viewerEmpty").hidden=true;await video.play().catch(()=>{});
   $("camBtn").textContent="Stop camera";$("againBtn").hidden=true;$("result").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}
-function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("hint").hidden=true;$("torchBtn").hidden=true}
+function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("torchBtn").hidden=true}
 let torchOn=false,resumeCam=false;
 $("torchBtn").onclick=()=>{const t=stream&&stream.getVideoTracks()[0];if(!t)return;torchOn=!torchOn;t.applyConstraints({advanced:[{torch:torchOn}]}).then(()=>$("torchBtn").setAttribute("aria-pressed",String(torchOn))).catch(()=>{torchOn=false})};
 /* let go of the camera while the page is in the background, pick it up again on return */
 document.addEventListener("visibilitychange",()=>{if(document.hidden){resumeCam=!!stream&&!!loopT;if(stream)stopCamera()}else if(resumeCam){resumeCam=false;startCamera()}});
-if(!window.isSecureContext){$("camBtn").hidden=true;$("secureNote").hidden=false;$("photoBtn").classList.add("primary");$("viewerEmpty").textContent="Place the card on a dark surface, then take a photo of it."}
+if(!window.isSecureContext){$("camBtn").hidden=true;$("secureNote").hidden=false;$("photoBtn").classList.add("primary");$("viewerEmpty").textContent="Card on a dark surface"}
 $("camBtn").onclick=()=>stream?stopCamera():startCamera();
 $("againBtn").onclick=()=>{$("result").hidden=true;clearOverlay();if(stream){$("againBtn").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}else startCamera()};
 /* pace the scans by how long one takes, so a slow phone keeps the preview smooth */
@@ -556,7 +552,7 @@ function runScan(fr,live){lastFrame=fr;if(busy)return null;busy=true;let r;
   try{r=scanFrame(fr)}catch(err){console.error(err);r={status:"error",message:"Something went wrong while reading the card."}}finally{busy=false}
   drawOverlay(fr,r);showDebug(r);
   if(isFinal(r)||r.status==="loose"){renderResult(r)}else if(!live){$("result").hidden=true}
-  if(!isFinal(r)&&r.status!=="loose")setStatus(r.message||"");else if(!live)setStatus("Card read.");
+  if(!isFinal(r)&&r.status!=="loose")setStatus(r.message||"");else if(!live)setStatus("");
   if(typeof window.__onScan==="function")window.__onScan(r);
   return r}
 function clearOverlay(){overlay.getContext("2d").clearRect(0,0,overlay.width,overlay.height)}
@@ -567,14 +563,14 @@ function fmtTime(t){if(!t)return "";const [h,m]=t.split(":").map(Number);if(isNa
 function fmtDate(d){if(!d)return "";const x=new Date(d+"T00:00:00");return isNaN(x)?d:x.toLocaleDateString([], {year:"numeric",month:"long",day:"numeric"})}
 function renderResult(r){const box=$("result");box.hidden=false;let h="";
   if(r.status==="event"){const e=r.entry,inp=e.inputs,ps=r.people,here=ps.filter(p=>p.present),n=ps.length;
-    let mode;if(r.brightBg)mode="Event found. Who is here can't be read on a light surface.";else if(r.noSlots)mode="This card was made without ID slots, so it can't show who is here.";
-    else if(here.length===n)mode="Everyone is here. All "+n+" voices are unlocked.";
-    else if(here.length===1)mode="Remembering alone: this is "+escapeHtml(here[0].name)+"'s card. Only their voice is unlocked.";
-    else if(here.length===0)mode="No IDs are filled. Check that the card lies on a dark surface and the whole card is in view.";
-    else mode="Remembering together: "+here.length+" of "+n+" people are here. Their voices are unlocked.";
-    h+='<h2>Event card</h2><p class="title">'+escapeHtml(fmtDate(inp.date))+(inp.time?" · "+escapeHtml(fmtTime(inp.time)):"")+'</p><p class="mode">'+mode+'</p>';
-    if(r.brightBg)h+='<p class="warn">The card lies on a light surface, where empty holes look the same as filled IDs. Put it on something dark to see who is here.</p>';
-    if(r.ambiguous)h+='<p class="warn">This card looks almost the same as "'+escapeHtml(r.ambiguous.title)+'". Hold the camera steady and scan again to be sure.</p>';
+    let mode;if(r.brightBg)mode="";else if(r.noSlots)mode="";
+    else if(here.length===n)mode="Everyone is here.";
+    else if(here.length===1)mode=escapeHtml(here[0].name)+" is here.";
+    else if(here.length===0)mode="No one is here yet.";
+    else mode=here.length+" of "+n+" here.";
+    h+='<h2>Event card</h2><p class="title">'+escapeHtml(fmtDate(inp.date))+(inp.time?" · "+escapeHtml(fmtTime(inp.time)):"")+'</p>'+(mode?'<p class="mode">'+mode+'</p>':'');
+    if(r.brightBg)h+='<p class="warn">Use a dark surface to see who is here.</p>';
+    if(r.ambiguous)h+='<p class="warn">Could also be "'+escapeHtml(r.ambiguous.title)+'". Scan again.</p>';
     h+='<div class="people">';
     ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+' · '+escapeHtml(p.dur)+' s recording</div></div>'+
       '<span class="badge '+(pres?'here':'away')+'">'+(pres===null?(r.brightBg?'unknown':'no slot'):pres?'here':'not here')+'</span>'+
