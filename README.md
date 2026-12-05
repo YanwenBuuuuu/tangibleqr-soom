@@ -8,7 +8,7 @@ Live site: https://soomsoomsoom.github.io/tangibleqr/
 
 | Folder | What it is |
 | --- | --- |
-| `generator/` | **Generator 2.0**: event and personal ID cards. 48 × 58.5 mm machine cards (384 dots at 8 dots/mm), header bar, punched holes at the glyph balls, alignment holes, meeting bundle export. Adds corner marks (a dot in each corner, a ring at the top-left) so a phone can find the card and which way up it is. |
+| `generator/` | **Generator 2.0** (machine profile 2026-12-05a): event and personal ID cards. 48 × 58.5 mm machine cards (384 dots at 8 dots/mm), header bar, 2.0 mm holes punched at the glyph balls by one head (centre nodes are not punched), alignment holes, each meeting's ink centred on the print strip, a print offset for paper that sits off-centre, meeting bundle export. Adds corner marks (a dot in each corner, a ring at the top-left) so a phone can find the card and which way up it is. |
 | `scanner/` | The card reader on its own: camera or photo in, meeting and who is present out. |
 | `app/` | *Museum of encounters*: the phone app. Its Scan tab uses the same reader and keeps the people you meet. |
 | `data/archive.enc.json` | Patterns the scanner and app know, **encrypted**. A card is recognized only if its pattern is here (or saved in the same browser, or imported). |
@@ -57,7 +57,9 @@ is in the stack.
 Ask for consent before recording anyone, and remove a recording (delete it from `archive.json`, encrypt again) when asked.
 
 It currently holds the generator's default meeting (2026-11-08 12:12, five people) with and without corner marks,
-three more sample meetings, and five personal cards.
+three more sample meetings and five personal cards, each meeting twice: as printed with 1.5 mm holes (profile
+2026-11-24b) and with 2.0 mm holes (2026-12-05a). Every entry keeps the machine profile it was made with, so cards printed
+with either profile still read.
 
 ## Scanning
 

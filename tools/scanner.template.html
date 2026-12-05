@@ -269,13 +269,16 @@ function compOfEntry(e){const s=e.styles||{};
   const se=styleFor("event",s.event||e.style),sp=styleFor("personal",s.personal);const inp=e.inputs;
   const ev={date:inp.date,time:inp.time,layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})},people:(inp.people||[]).map(p=>({...p,env:p.env||[],dur:+p.dur||10}))};
   /* entries without a machine profile come from Generator 1: drawn the old way, so cards printed then still read */
-  return withMachine(e,()=>{const scene=eventScene(ev),comp=compile(scene,se,sp,!e.machine,!!e.marks),W=printW(),top=contentTop();
-    return {comp,aspect:se.cardAspect,scene,nodes:comp.fab?glyphNodes(scene,comp):null,holeR:comp.fab?MC.hole1/2/W:0,paper:e.machine?{top:-top/W,bottom:se.cardAspect+2/W}:null}})}
+  return withMachine(e,()=>{const scene=eventScene(ev),W=printW(),top=contentTop();let comp=compile(scene,se,sp,!e.machine,!!e.marks);
+    /* since 2026-12-05a the generator centres each meeting's ink on the print strip; the entry keeps that shift (in dots) */
+    const dx=e.machine&&+e.machine.shiftDots?(+e.machine.shiftDots/MC.dotsPerMM)/W:0;
+    if(dx)comp={...comp,prims:shiftPrims(comp.prims,dx,0),ids:comp.ids.map(d=>({...d,x:d.x+dx}))};
+    return {comp,aspect:se.cardAspect,scene,nodes:comp.fab?glyphNodes(scene,comp):null,holeR:comp.fab?MC.hole1/2/W:0,thinRim:comp.fab?MC.minMargin<0.2*MC.hole1/2:false,paper:e.machine?{top:-top/W,bottom:se.cardAspect+2/W}:null}})}
 let ARCHIVE=[],REFS=[],GENERIC=[],GLYPHS=[],ROSTER=new Map();
 async function buildRefs(onProgress){
   const refs=[];let i=0;
   for(const e of ARCHIVE){try{const ce=compOfEntry(e);compOfEntry.last=ce;const {comp,aspect,scene}=ce;const n=e.type==="event"?(e.inputs.people||[]).length:0;
-      const extra=compOfEntry.last||{};refs.push({kind:e.type,entry:e,comp,scene,aspect,nodes:extra.nodes||null,holeR:extra.holeR||0,paper:extra.paper||null,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
+      const extra=compOfEntry.last||{};refs.push({kind:e.type,entry:e,comp,scene,aspect,nodes:extra.nodes||null,holeR:extra.holeR||0,thinRim:!!extra.thinRim,paper:extra.paper||null,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
     if(++i%8===0){onProgress&&onProgress(i/ARCHIVE.length);await new Promise(r=>setTimeout(r,0))}}
   REFS=refs;
   if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){for(const mk of [true,false]){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal,true,mk);GENERIC.push({kind:"personal-generic",reg,marks:mk,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})})}
@@ -442,7 +445,10 @@ function eventResult(fr,top,second,bg){
     const rr=ref.holeR*0.5*HI_W,reach=ref.holeR*0.5*HI_W,step=Math.max(1,reach/3);
     const disc=(cx,cy)=>{let sum=0,cnt=0;for(let j=Math.floor(cy-rr);j<=Math.ceil(cy+rr);j++)for(let i=Math.floor(cx-rr);i<=Math.ceil(cx+rr);i++){if(i<0||j<0||i>=norm.W||j>=norm.Hp)continue;if((i+0.5-cx)**2+(j+0.5-cy)**2>rr*rr)continue;sum+=norm.n[j*norm.W+i];cnt++}return cnt?sum/cnt:null};
     for(const gl of ref.nodes){const means=[];for(const n of gl.nodes){if(n.center)continue;const cx=n.x*HI_W,cy=n.y*HI_W;let lo=null;
-        for(let dy=-reach;dy<=reach+1e-6;dy+=step)for(let dx=-reach;dx<=reach+1e-6;dx+=step){if(dx*dx+dy*dy>reach*reach+1e-6)continue;const m=disc(cx+dx,cy+dy);if(m!=null&&(lo==null||m<lo))lo=m}
+        /* since 2026-12-05a the white ring around a hole is very thin: an open hole then has no white of its own to find, so
+           the brightest disc says it best and a present seat's white ball is found even when the card sits a little off */
+        const thin=ref.thinRim;
+        for(let dy=-reach;dy<=reach+1e-6;dy+=step)for(let dx=-reach;dx<=reach+1e-6;dx+=step){if(dx*dx+dy*dy>reach*reach+1e-6)continue;const m=disc(cx+dx,cy+dy);if(m!=null&&(lo==null||(thin?m>lo:m<lo)))lo=m}
         if(lo!=null)means.push(lo)}
       means.sort((a,b)=>a-b);const v=means.length?means[Math.floor(means.length/2)]:0;const d=comp.ids.find(q=>q.owner===gl.owner)||{x:0,y:0,S:0};
       slots.push({owner:gl.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}

@@ -556,16 +556,14 @@ const MACHINE_META=[
   ["Profile","version","Profile version","label","text"],
   ["Printer","printDots","Print width","dots","num",64,832,8],
   ["Printer","dotsPerMM","Dots per mm","203 dpi = 8","num",4,16,1],
+  ["Printer","printOffset","Print offset","mm, + moves right; from test 2","num",-6,6,0.125],
   ["Printer","headerMM","Header bar height","mm","num",1,8,0.5],
   ["Printer","tearMargin","Tear margin","mm","num",0,40,1],
-  ["Punch","hole1","Head 1 hole","mm","num",0.8,3,0.1],
-  ["Punch","holeCenter","Centre hole, head 2 (reserved)","mm","num",1,4,0.1],
-  ["Punch","head2Installed","Head 2 installed","","bool"],
-  ["Punch","headOffset","Head 2 offset from head 1","mm","num",0,60,0.5],
+  ["Punch","hole1","Punch hole (one head)","mm","num",0.8,3,0.1],
   ["Punch","xMin","Carriage range, start","mm","num",0,20,0.5],
   ["Punch","xMax","Carriage range, end","mm","num",20,120,0.5],
   ["Rules","minBridge","Paper bridge between holes","mm, at least","num",0.4,3,0.05],
-  ["Rules","minMargin","White margin around a hole","mm, at least","num",0.1,1.5,0.05],
+  ["Rules","minMargin","White margin around a hole","mm, at least","num",0,1.5,0.05],
   ["Rules","tearClear","Hole to tear line","mm, at least","num",0,10,0.5],
   ["Rules","slotWall","Black wall around a glyph","mm","num",0.3,3,0.1],
   ["Alignment","alignHoles","Alignment holes on every card","punched by head 1 (open decision)","bool"],
@@ -575,8 +573,8 @@ const MACHINE_META=[
   ["Calibration","feedSpeed","Paper feed speed","mm/s, measured","num",1,200,1],
   ["Calibration","punchTime","Time per hole","s, measured","num",0.2,5,0.1]
 ];
-const MACHINE_DEFAULTS={version:"2026-11-24b",printDots:384,dotsPerMM:8,headerMM:3,tearMargin:15,hole1:1.5,holeCenter:2.0,head2Installed:false,headOffset:20,xMin:2.5,xMax:60,
-  minBridge:1.0,minMargin:0.5,tearClear:3,slotWall:0.9,alignHoles:true,alignSpacing:40,x0:6,dPunchMinusIr:6,feedSpeed:40,punchTime:1.2};
+const MACHINE_DEFAULTS={version:"2026-12-05a",printDots:384,dotsPerMM:8,printOffset:0,headerMM:3,tearMargin:15,hole1:2.0,holeCenter:2.0,head2Installed:false,headOffset:20,xMin:2.5,xMax:60,
+  minBridge:1.0,minMargin:0.05,tearClear:3,slotWall:0.9,alignHoles:true,alignSpacing:40,x0:6,dPunchMinusIr:6,feedSpeed:40,punchTime:1.2};
 function cleanMachine(o){const m={...MACHINE_DEFAULTS};if(!o||typeof o!=="object")return m;
   for(const [, key,, , type,min,max] of MACHINE_META){const v=o[key];
     if(type==="num"&&typeof v==="number"&&isFinite(v))m[key]=Math.min(max,Math.max(min,v));
@@ -584,14 +582,24 @@ function cleanMachine(o){const m={...MACHINE_DEFAULTS};if(!o||typeof o!=="object
     else if(type==="text"&&typeof v==="string")m[key]=v.slice(0,40)}
   return m}
 /* 2026-11-24b: head 1 hole default 1.2 -> 1.5 mm (the punch set has 1.0 and 1.5 mm). A profile saved under the old default moves to 1.5. */
-function migrateMachine(o){if(o&&typeof o==="object"&&o.hole1===1.2&&(o.version===undefined||o.version==="2026-11-24a"))return {...o,hole1:1.5,version:"2026-11-24b"};return o}
+/* 2026-12-05a: one punch head, 2.0 mm holes, white ball about the hole size (DECISIONS 2026-12-04). A profile saved under an
+   older default (hole 1.2 or 1.5 mm, margin 0.5 mm) moves to the new defaults; values someone changed by hand are kept. */
+function migrateMachine(o){if(!o||typeof o!=="object")return o;if(!(o.version===undefined||o.version==="2026-11-24a"||o.version==="2026-11-24b"))return o;
+  const m={...o,version:"2026-12-05a",head2Installed:false};if(o.hole1===1.2||o.hole1===1.5)m.hole1=2.0;if(o.minMargin===0.5)m.minMargin=0.05;return m}
 const printW=()=>MC.printDots/MC.dotsPerMM;
+/* Print offset: the head prints a fixed 384-dot strip, but narrower paper can sit off-centre under it. The printer images
+   (cards and tests) move their content by this many whole dots, and every hole list moves by the same amount, so holes stay
+   on the printed nodes. The pattern must then fit in printW() - 2*|offset| to stay inside the head. */
+const offDots=()=>Math.round((MC.printOffset||0)*MC.dotsPerMM),offMM=()=>offDots()/MC.dotsPerMM,areaW=()=>printW()-2*Math.abs(offMM());
 const FAB_DEFAULTS={on:true,gap:0.2,contrast:1.6,nameMax:0.10,fidelity:1,auto:true,stage:"tests"};
 function cleanFab(o){const f={...FAB_DEFAULTS};if(!o||typeof o!=="object")return f;
   if(typeof o.on==="boolean")f.on=o.on;if(typeof o.auto==="boolean")f.auto=o.auto;
   const num=(k,lo,hi)=>{if(typeof o[k]==="number"&&isFinite(o[k]))f[k]=Math.min(hi,Math.max(lo,o[k]))};
   num("gap",0,0.4);num("contrast",1,2);num("fidelity",0,1);if(o.stage==="bench")f.stage="bench";return f}
-function fabFloors(){return {outer:MC.hole1+2*MC.minMargin,center:MC.holeCenter+2*MC.minMargin}}
+/* Profiles before 2026-12-05a reserved a centre hole for a second punch head; cards printed then were drawn with it,
+   so entries saved with those profiles keep it and still match their printed cards. */
+const reservesCentre=()=>String(MC.version||"")<"2026-12-05";
+function fabFloors(){return {outer:MC.hole1+2*MC.minMargin,center:reservesCentre()?MC.holeCenter+2*MC.minMargin:0}}/* since 2026-12-05a the centre node is never punched, so it keeps its styled size */
 function compileGlyphFab(glyph,ps,uMM){
   const fl=fabFloors();let prims=[],raised=0,nodes=0;
   for(const n of glyph.nodes){const x=n.c-1,y=n.r-1;let r0,floor;
@@ -605,15 +613,15 @@ function compileGlyphFab(glyph,ps,uMM){
   return {prims,K:ps.smoothness,B,raised,nodes}}
 function fabPitch(ps){const h=MC.hole1,b=MC.minBridge,g=FAB.gap,fl=fabFloors().outer;
   const rMax=ps.nodeRadius*(1+FAB.nameMax),rMin=ps.nodeRadius;
-  const parts={bridge:h+b,centre:(MC.holeCenter+h)/2+b,gap:Math.max(g+fl,rMax*2<1?g/(1-2*rMax):0)};
+  const parts={bridge:h+b,centre:reservesCentre()?(MC.holeCenter+h)/2+b:0,gap:Math.max(g+fl,rMax*2<1?g/(1-2*rMax):0)};
   const uMin=Math.max(parts.bridge,parts.centre,parts.gap);const uFull=Math.max(uMin,fl/(2*rMin));
-  const rule=uMin===parts.centre?"reserved centre hole":uMin===parts.bridge?"paper bridge":"ball gap";
+  const rule=uMin===parts.centre&&parts.centre?"reserved centre hole":uMin===parts.bridge?"paper bridge":"ball gap";
   return {uMin,uFull,rule}}
 function fabLayout(scene,ps,spCard){const W=printW();const {uMin,uFull,rule}=fabPitch(ps);
   const build=u=>{const glyphs=scene.slots.map(s=>compileGlyphFab(s.glyph,ps,u));const Bmax=Math.max(...glyphs.map(q=>q.B));
     const RsMM=Bmax*u+MC.slotWall;return {u,glyphs,RsMM,width:4*spCard*W+2*RsMM}};
   let f=FAB.fidelity;
-  if(FAB.auto){const ok=x=>build(uMin+x*(uFull-uMin)).width<=W-2;
+  if(FAB.auto){const ok=x=>build(uMin+x*(uFull-uMin)).width<=areaW()-2;
     if(ok(1))f=1;else if(!ok(0))f=0;else{let lo=0,hi=1;for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(ok(mid))lo=mid;else hi=mid}f=lo}}
   const L=build(uMin+f*(uFull-uMin));
   return {...L,fidelity:f,uMin,uFull,rule,W,uCard:L.u/W,Rs:L.RsMM/W}}
@@ -875,6 +883,9 @@ function setBusy(b){["savePng","saveSvg","saveArchive"].forEach(id=>$(id).disabl
 async function offerFile(name,data,kind){
   if(DL){try{const r=await DL.save({filename:name,data});toast(r&&r.status==="delivered"?"Sent "+name:"Saved "+name);return}
     catch(e){const c=e&&e.code;if(c==="declined"){toast("Download cancelled");return}if(c==="rate_limited"){toast("A save prompt is already open");return}}}
+  /* a normal web page (GitHub Pages, a local file): download straight away */
+  if(!DL){try{const blob=typeof data==="string"?new Blob([data],{type:kind==="text"?"application/json":"application/octet-stream"}):data;const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);toast("Saved "+name);return}catch(e){}}
   if(kind==="png"){const url=URL.createObjectURL(data);showModal(name,"Downloads aren't available in this view. Right-click the image and save it.",'<img alt="Exported pattern" src="'+url+'">')}
   else if(typeof data!=="string"){const url=URL.createObjectURL(data);showModal(name,"Downloads aren't available in this view. Use the link to save the file.",'<a class="btn primary" download="'+escapeHtml(name)+'" href="'+url+'">Save '+escapeHtml(name)+'</a>')}
   else showText(name,"Downloads aren't available in this view. Copy the text and save it as "+name+".",data);
@@ -896,7 +907,7 @@ function entryFromState(){const type=state.tab==="personal"?"personal":"event";
   const inputs=type==="event"?JSON.parse(JSON.stringify(state.event)):{...state.personal};
   const title=type==="event"?(state.event.date+" "+state.event.time+" · "+state.event.people.length+" people"):("#"+state.personal.reg+" "+(state.personal.name||"unnamed"));
   const styles=type==="event"?{event:{...ST.event},personal:{...ST.personal},glyph:{...FAB}}:{personal:{...ST.personal}};
-  return {type,title,inputs,styles,...(type==="event"?{machine:{...MC}}:{}),marks:!!MARKS_ON,createdAt:new Date().toISOString(),thumb:thumbOf(comp,view)}}
+  return {type,title,inputs,styles,...(type==="event"?{machine:{...MC,shiftDots:patternShiftDots()}}:{}),marks:!!MARKS_ON,createdAt:new Date().toISOString(),thumb:thumbOf(comp,view)}}
 $("saveArchive").onclick=async()=>{const entry=entryFromState();
   if(DB&&archiveMode==="shared"){try{await DB.collection("archive").add(entry);toast("Saved to the shared archive")}
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
@@ -967,6 +978,15 @@ syncMarks();document.querySelectorAll(".marksOn").forEach(el=>el.addEventListene
 /* Real numbers from the print-and-punch machine. Tests, hole lists and (later) checks read them. */
 const MACHINE_KEY="tqr2-machine";
 MC=(()=>{try{const o=JSON.parse(lsGet(MACHINE_KEY)),m=migrateMachine(o);const c=cleanMachine(m);if(m!==o)lsSet(MACHINE_KEY,JSON.stringify(c));return c}catch(e){return cleanMachine(null)}})();
+/* Centring: the 5x5 grid is centred, but the seats a meeting fills can leave the ink lopsided. Every printed card of a meeting
+   moves by the same whole number of dots so the black ink's left and right edges sit evenly on the print width. Holes move with it. */
+let centreCache=null;
+function patternShiftDots(){const key=JSON.stringify([state.event,ST.event,ST.personal,MC,FAB]);if(centreCache&&centreCache.key===key)return centreCache.v;
+  const px=MC.printDots;const full=compile(eventScene(state.event),ST.event,ST.personal);const all=new Set(state.event.people.map((_,i)=>i));
+  const img=rasterSync(full,px,{mode:"export",view:{printed:all,holes:new Set()},colorBy:false});const d=img.data,w=img.width;let mn=-1,mx=-1;
+  for(let y=0;y<img.height;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,a=d[i+3]/255,l=(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2])*a+255*(1-a);if(l<128){if(mn<0||x<mn)mn=x;if(x>mx)mx=x}}
+  const v=mn<0?0:Math.round((w-(mn+mx+1))/2);centreCache={key,v};return v}
+const shiftMM=()=>patternShiftDots()/MC.dotsPerMM;
 function saveMachine(){lsSet(MACHINE_KEY,JSON.stringify(MC))}
 function buildMachinePanel(){
   const box=$("machineFields");box.innerHTML="";let group="";
@@ -1002,8 +1022,8 @@ const FONT='font-family="Helvetica, Arial, sans-serif"';
 const f2=v=>+(+v).toFixed(3);
 function svgWrap(w,h,body){return '<svg xmlns="http://www.w3.org/2000/svg" width="'+f2(w)+'mm" height="'+f2(h)+'mm" viewBox="0 0 '+f2(w)+' '+f2(h)+'"><rect width="'+f2(w)+'" height="'+f2(h)+'" fill="#ffffff"/>'+body+'</svg>'}
 function txt(x,y,s,size,anchor){return '<text x="'+f2(x)+'" y="'+f2(y)+'" '+FONT+' font-size="'+(size||1.8)+'"'+(anchor?' text-anchor="'+anchor+'"':'')+' fill="#000">'+escapeHtml(s)+'</text>'}
-function cross(x,y,s,w){s=s||1.6;w=w||0.1;return '<path d="M'+f2(x-s)+' '+f2(y)+'H'+f2(x+s)+'M'+f2(x)+' '+f2(y-s)+'V'+f2(y+s)+'" stroke="#000" stroke-width="'+w+'" fill="none"/>'}
-function holeMark(x,y,d,dashed){return '<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r="'+f2(d/2)+'" fill="none" stroke="#E0412C" stroke-width="0.12"'+(dashed?' stroke-dasharray="0.3 0.25"':'')+'/>'+'<path d="M'+f2(x-d*0.3)+' '+f2(y)+'H'+f2(x+d*0.3)+'M'+f2(x)+' '+f2(y-d*0.3)+'V'+f2(y+d*0.3)+'" stroke="#E0412C" stroke-width="0.08"/>'}
+function cross(x,y,s,w){s=s||1.6;w=w||0.25;return '<path d="M'+f2(x-s)+' '+f2(y)+'H'+f2(x+s)+'M'+f2(x)+' '+f2(y-s)+'V'+f2(y+s)+'" stroke="#000" stroke-width="'+w+'" fill="none"/>'}
+function holeMark(x,y,d,dashed){return '<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r="'+f2(d/2)+'" fill="none" stroke="#000" stroke-width="0.25"'+(dashed?' stroke-dasharray="0.5 0.4"':'')+'/>'+'<path d="M'+f2(x-d*0.3)+' '+f2(y)+'H'+f2(x+d*0.3)+'M'+f2(x)+' '+f2(y-d*0.3)+'V'+f2(y+d*0.3)+'" stroke="#000" stroke-width="0.25"/>'}
 function headerBar(W){return '<rect x="0" y="0" width="'+f2(W)+'" height="'+f2(MC.headerMM)+'" fill="#000"/>'}
 function patternInkD(comp,W){const ink=(x,y)=>{const f=Math.max(patternField(comp,x,y),-idsField(comp.ids,x,y));return comp.marks?Math.min(f,markField(x,y,comp.H)):f};return loopsToD(contours(ink,comp.H,700),W)}
 function seatLabel(i){const p=state.event.people[i];return "Seat "+(i+1)+" · #"+(p?p.reg:"?")}
@@ -1016,36 +1036,30 @@ function t0Data(){const key=JSON.stringify([state.event,ST.event,ST.personal,MC,
 function t0Card(seat){/* seat: 0-based */
   const D=t0Data(),W=D.W,top=contentTop(),H=top+D.comp.H*W+2;const holes=[];let minMargin=1e9;
   D.glyphs.forEach(g=>{if(g.owner===seat)return;g.nodes.forEach(n=>{if(n.center)return;
-    holes.push({x:n.x*W,y:top+n.y*W,head:1,owner_reg:(state.event.people[g.owner]||{}).reg});minMargin=Math.min(minMargin,n.r*W-MC.hole1/2)})});
-  const centres=D.glyphs.filter(g=>g.owner!==seat).map(g=>g.nodes[0]).map(n=>({x:n.x*W,y:top+n.y*W}));
+    holes.push({x:n.x*W+shiftMM(),y:top+n.y*W,head:1,owner_reg:(state.event.people[g.owner]||{}).reg});minMargin=Math.min(minMargin,n.r*W-MC.hole1/2)})});
   const align=alignHoles(W);
-  let body=headerBar(W)+align.map(a=>holeMark(a.x,a.y,MC.hole1)).join("")+'<path transform="translate(0 '+f2(top)+')" d="'+D.d+'" fill="#000" fill-rule="evenodd"/>'+
-    holes.map(h=>holeMark(h.x,h.y,MC.hole1)).join("")+centres.map(c=>holeMark(c.x,c.y,MC.holeCenter,true)).join("");
+  let body=headerBar(W)+align.map(a=>holeMark(a.x,a.y,MC.hole1)).join("")+'<path transform="translate('+f2(shiftMM())+' '+f2(top)+')" d="'+D.d+'" fill="#000" fill-rule="evenodd"/>'+
+    holes.map(h=>holeMark(h.x,h.y,MC.hole1)).join("");
   return {w:W,h:H,body,holes,align,minMargin}}
 function testT0(){const n=state.event.people.length;const seat=Math.min(n,Math.max(1,tstate.seat))-1;const c=t0Card(seat);
-  const cap=seatLabel(seat)+": "+c.holes.length+" holes (head 1, Ø"+MC.hole1+"). Dashed: reserved centre holes (head 2, not punched yet). Smallest white margin "+c.minMargin.toFixed(2)+" mm; the rule asks for ≥ "+MC.minMargin+" mm"+(c.minMargin<MC.minMargin?" — too small with the current glyph style.":".");
+  const cap=seatLabel(seat)+": "+c.holes.length+" holes (Ø"+MC.hole1+" mm; centre nodes are not punched). Smallest white margin "+c.minMargin.toFixed(2)+" mm; the rule asks for ≥ "+MC.minMargin+" mm"+(c.minMargin<MC.minMargin?" — too small with the current glyph style.":".");
   let sheet=null;
-  if(tstate.sheet){const gap=6;let x=0,body="",hh=0;for(let i=0;i<n;i++){const ci=t0Card(i);body+='<g transform="translate('+f2(x)+' 0)">'+ci.body+'<rect x="0" y="0" width="'+f2(ci.w)+'" height="'+f2(ci.h)+'" fill="none" stroke="#2E47D9" stroke-width="0.1"/>'+txt(ci.w/2,ci.h+3.5,seatLabel(i),2,"middle")+'</g>';x+=ci.w+gap;hh=Math.max(hh,ci.h+5)}
+  if(tstate.sheet){const gap=6;let x=0,body="",hh=0;for(let i=0;i<n;i++){const ci=t0Card(i);body+='<g transform="translate('+f2(x)+' 0)">'+ci.body+'<rect x="0" y="0" width="'+f2(ci.w)+'" height="'+f2(ci.h)+'" fill="none" stroke="#000" stroke-width="0.25"/>'+txt(ci.w/2,ci.h+3.5,seatLabel(i),2,"middle")+'</g>';x+=ci.w+gap;hh=Math.max(hh,ci.h+5)}
     sheet={w:x-gap,h:hh,svg:svgWrap(x-gap,hh,body)}}
   return {id:"t0",stem:"test0_seat"+(seat+1)+"_reg"+((state.event.people[seat]||{}).reg||0),w:c.w,h:c.h,svg:svgWrap(c.w,c.h,c.body),holes:c.holes,align:c.align,caption:cap,sheet}}
-function testT1(){const W=printW(),h=MC.hole1,hc=MC.holeCenter,m=MC.minMargin,top=contentTop();const bridges=[0.6,0.8,1.0,1.2,1.4];
+function testT1(){const W=printW(),h=MC.hole1,m=MC.minMargin,top=contentTop();const bridges=[0.6,0.8,1.0,1.2,1.4];
   let body=headerBar(W),y=top+1,holes=[];
-  body+=txt(1,y+1.5,"A · outer to outer (Ø"+h+")",1.8);y+=3;
+  body+=txt(1,y+1.5,"Outer to outer (Ø"+h+")",1.8);y+=3;
   bridges.forEach(b=>{const p=h+b,ball=h+2*m,cy=y+ball/2+1;body+='<rect x="7" y="'+f2(cy-ball/2-1)+'" width="'+f2(W-8)+'" height="'+f2(ball+2)+'" fill="#000"/>'+txt(0.5,cy+0.7,b.toFixed(1),1.8);
     for(let k=0;k<5;k++){const x=11+k*p;body+='<circle cx="'+f2(x)+'" cy="'+f2(cy)+'" r="'+f2(ball/2)+'" fill="#fff"/>';holes.push({x,y:cy,head:1,bridge:b});body+=holeMark(x,cy,h)}
     y+=ball+4});
-  y+=1;body+=txt(1,y+1.5,"B · centre (Ø"+hc+", head 2) to outer",1.8);y+=3;
-  bridges.forEach(b=>{const p=(hc+h)/2+b,bc=hc+2*m,ball=h+2*m,cy=y+bc/2+1;body+='<rect x="7" y="'+f2(cy-bc/2-1)+'" width="'+f2(W-8)+'" height="'+f2(bc+2)+'" fill="#000"/>'+txt(0.5,cy+0.7,b.toFixed(1),1.8);
-    const cx=12+bc/2;body+='<circle cx="'+f2(cx)+'" cy="'+f2(cy)+'" r="'+f2(bc/2)+'" fill="#fff"/><circle cx="'+f2(cx+p)+'" cy="'+f2(cy)+'" r="'+f2(ball/2)+'" fill="#fff"/><circle cx="'+f2(cx-p)+'" cy="'+f2(cy)+'" r="'+f2(ball/2)+'" fill="#fff"/>';
-    body+=holeMark(cx,cy,hc,!MC.head2Installed)+holeMark(cx+p,cy,h)+holeMark(cx-p,cy,h);
-    holes.push({x:cx-p,y:cy,head:1,bridge:b},{x:cx+p,y:cy,head:1,bridge:b},{x:cx,y:cy,head:2,bridge:b});y+=bc+4});
-  const H=y+2;return {id:"t1",stem:"test1_bridge_h"+h,w:W,h:H,svg:svgWrap(W,H,body),holes,align:[],caption:"Numbers on the left are the paper bridge in mm. White balls are hole + "+(2*m).toFixed(1)+" mm. Section B shows the bridge you'll get when head 2 punches the centre."}}
+  const H=y+2;return {id:"t1",stem:"test1_bridge_h"+h,w:W,h:H,svg:svgWrap(W,H,body),holes,align:[],caption:"Numbers on the left are the paper bridge in mm. White balls are hole + "+(2*m).toFixed(2)+" mm."}}
 function testT2(){const W=printW(),L=100,top=MC.headerMM+2;let body=headerBar(W);
   body+='<rect x="0.3" y="'+f2(top)+'" width="0.2" height="'+L+'" fill="#000"/><rect x="'+f2(W-0.5)+'" y="'+f2(top)+'" width="0.2" height="'+L+'" fill="#000"/>';
   for(let mm=0;mm<=L;mm+=5){const y=top+mm,len=mm%10===0?4:2;body+='<rect x="0.5" y="'+f2(y-0.1)+'" width="'+len+'" height="0.2" fill="#000"/><rect x="'+f2(W-0.5-len)+'" y="'+f2(y-0.1)+'" width="'+len+'" height="0.2" fill="#000"/>';
     if(mm%10===0){body+=txt(5.5,y+0.7,String(mm),2);body+=txt(W-5.5,y+0.7,String(mm),2,"end")}}
   body+=txt(W/2,top+L/2,"feed ruler · 5 mm ticks",2,"middle");
-  const H=top+L+3;return {id:"t2",stem:"test2_feed_ruler",w:W,h:H,svg:svgWrap(W,H,body),holes:[],align:[],caption:"100 mm of ticks every 5 mm, numbered every 10 mm, with a line down each edge. 40 printer dots = 5 mm."}}
+  const H=top+L+3;return {id:"t2",stem:"test2_feed_ruler",w:W,h:H,svg:svgWrap(W,H,body),holes:[],align:[],caption:"100 mm of ticks every 5 mm, numbered every 10 mm, with a line down each edge. 40 printer dots = 5 mm. To centre the print on the paper, measure the blank paper outside each edge line and set Settings → Machine → Print offset to (right − left) ÷ 2."}}
 function testT3(){const W=printW();let body="",y=2;
   const pat='<defs><pattern id="p50" width="0.25" height="0.25" patternUnits="userSpaceOnUse"><rect width="0.125" height="0.125" fill="#000"/><rect x="0.125" y="0.125" width="0.125" height="0.125" fill="#000"/></pattern>'+
     '<pattern id="p75" width="0.25" height="0.25" patternUnits="userSpaceOnUse"><rect width="0.25" height="0.125" fill="#000"/><rect width="0.125" height="0.25" fill="#000"/></pattern></defs>';
@@ -1053,14 +1067,14 @@ function testT3(){const W=printW();let body="",y=2;
   bars.forEach(([lab,fill,x,w])=>{body+='<rect x="'+f2(x)+'" y="'+f2(y)+'" width="'+f2(w)+'" height="'+f2(MC.headerMM)+'" fill="'+fill+'"/>'+txt(1,y+MC.headerMM+3,lab+" · "+MC.headerMM+" mm tall",1.8);y+=MC.headerMM+8});
   return {id:"t3",stem:"test3_ir_bars",w:W,h:y,svg:svgWrap(W,y,pat+body),holes:[],align:[],caption:"Each bar is as tall as the header bar in Settings → Machine. Note which bars the IR module reads as black."}}
 function testT5(){const W=printW(),top=MC.headerMM+2;let body=headerBar(W);
-  for(let mm=0;mm<=Math.floor(W);mm++){const len=mm%10===0?3:mm%5===0?2:1;body+='<rect x="'+f2(mm-0.05)+'" y="'+f2(top)+'" width="0.1" height="'+len+'" fill="#000"/>';if(mm%10===0)body+=txt(mm+0.4,top+4.6,String(mm),1.6)}
+  for(let mm=0;mm<=Math.floor(W);mm++){const len=mm%10===0?3:mm%5===0?2:1;body+='<rect x="'+f2(mm-0.125)+'" y="'+f2(top)+'" width="0.25" height="'+len+'" fill="#000"/>';if(mm%10===0)body+=txt(mm+0.4,top+4.6,String(mm),1.6)}
   const holes=[];const r1=top+10,r2=top+18;
   for(let x=4;x<=W-3;x+=5){body+=cross(x,r1)+holeMark(x,r1,MC.hole1)+cross(x,r2);holes.push({x,y:r1,head:1})}
   body+=txt(1,r2+5,"row 1: punched by the machine · row 2: pen dots by hand",1.6);
   const H=r2+8;return {id:"t5",stem:"test5_x_repeat",w:W,h:H,svg:svgWrap(W,H,body),holes,align:[],caption:holes.length+" crosshairs every 5 mm. The hole list punches row 1, left to right."}}
 function testT7(){const W=printW(),top=contentTop();let body=headerBar(W);const align=alignHoles(W);body+=align.map(a=>holeMark(a.x,a.y,MC.hole1)).join("");
   const xs=[6,W/2,W-6],ys=[top+6,top+26,top+46];const holes=[];
-  ys.forEach(y=>xs.forEach(x=>{body+=cross(x,y,2.4,0.08)+holeMark(x,y,MC.hole1);body+=txt(x,y+4,"("+x.toFixed(1)+", "+y.toFixed(1)+")",1.4,"middle");holes.push({x,y,head:1})}));
+  ys.forEach(y=>xs.forEach(x=>{body+=cross(x,y,2.4,0.25)+holeMark(x,y,MC.hole1);body+=txt(x,y+4,"("+x.toFixed(1)+", "+y.toFixed(1)+")",1.4,"middle");holes.push({x,y,head:1})}));
   const H=top+54;return {id:"t7",stem:"test7_calibration",w:W,h:H,svg:svgWrap(W,H,body),holes,align,caption:"Coordinates in mm from the image's top-left corner, the same origin as the hole list. After punching, measure each hole's offset from its crosshair."}}
 function currentTest(){return ({t0:testT0,t1:testT1,t2:testT2,t3:testT3,t5:testT5,t7:testT7}[tstate.id]||testT0)()}
 
@@ -1090,12 +1104,12 @@ function renderTest(){const my=++testRenderId;
 async function svgToPrinterPNG(svg,w,h){const W=Math.round(w*MC.dotsPerMM),H=Math.round(h*MC.dotsPerMM);
   const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));const img=new Image();
   try{await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url})}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
-  const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);g.drawImage(img,0,0,W,H);
+  const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);g.drawImage(img,offDots(),0,W,H);
   const d=g.getImageData(0,0,W,H);for(let i=0;i<d.data.length;i+=4){const l=0.299*d.data[i]+0.587*d.data[i+1]+0.114*d.data[i+2];const v=l<128?0:255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
   g.putImageData(d,0,0);return {canvas:c,blob:await new Promise(r=>c.toBlob(r,"image/png"))}}
-function holesJSON(t){return JSON.stringify({format:"tqr-card/1",machine:MC.version,test:t.id,png:t.stem+".png",length_mm:+t.h.toFixed(2),
-  holes:t.holes.filter(h=>h.head===1||MC.head2Installed).map(h=>({...h,x:+h.x.toFixed(3),y:+h.y.toFixed(3)})),
-  align:(t.align||[]).map(a=>({x:+a.x.toFixed(3),y:+a.y.toFixed(3),head:1}))},null,1)}
+function holesJSON(t){return JSON.stringify({format:"tqr-card/1",machine:MC.version,test:t.id,png:t.stem+".png",length_mm:+t.h.toFixed(2),print_offset_mm:offMM(),
+  holes:t.holes.filter(h=>h.head===1||MC.head2Installed).map(h=>({...h,x:+(h.x+offMM()).toFixed(3),y:+h.y.toFixed(3)})),
+  align:(t.align||[]).map(a=>({x:+(a.x+offMM()).toFixed(3),y:+a.y.toFixed(3),head:1}))},null,1)}
 function testBusy(b){["tPng","tSvg","tHoles","tArchive"].forEach(id=>{const el=$(id);if(el)el.disabled=b});if(!b)syncTestsPanel()}
 $("tPng").onclick=async()=>{testBusy(true);try{const t=currentTest();const r=await svgToPrinterPNG(t.svg,t.w,t.h);await offerFile(t.stem+".png",r.blob,"png")}catch(e){toast("Couldn't render the PNG. Try again.")}finally{testBusy(false)}};
 $("tSvg").onclick=async()=>{const t=currentTest();const s=t.sheet||t;await offerFile((t.sheet?"test0_all_seats":t.stem)+".svg",s.svg,"text")};
@@ -1115,8 +1129,8 @@ $("mImport").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!
 
 /* ============================== fab.js (2.0): machine-safe event-card glyphs ============================== */
 /* "Scale up, then floor": the ID glyph keeps the personal style's proportions and is drawn at a fixed pitch u (mm per
-   node step) for every seat. u is at least what the machine rules need (paper bridge, the reserved centre hole, the
-   ball gap). The fidelity slider moves u from that minimum up to the size where no ball needs raising. Balls still
+   node step) for every seat. u is at least what the machine rules need (paper bridge, the
+   ball gap; no centre hole is reserved since 2026-12-05). The fidelity slider moves u from that minimum up to the size where no ball needs raising. Balls still
    below hole + 2 × margin are raised to that floor. */
 const FAB_KEY="tqr2-glyph";
 FAB=(()=>{let o=null;try{o=JSON.parse(lsGet(FAB_KEY))}catch(e){}return cleanFab(o)})();
@@ -1137,10 +1151,9 @@ function fabReport(scene,comp){if(!comp.fab)return null;const F=comp.fab,W=F.W,h
   const reachLo=MC.x0+minX,reachHi=MC.x0+maxX;
   const lvl=(v,pass,warn)=>v>=pass?"good":v>=warn?"warn":"bad";
   const items=[
-    {k:"Pattern width",v:F.width.toFixed(1)+" / "+W.toFixed(0)+" mm",c:F.width<=W-2?"good":F.width<=W?"warn":"bad"},
+    {k:"Pattern width",v:F.width.toFixed(1)+" / "+(offMM()?areaW().toFixed(1)+" mm (print offset "+offMM()+" mm)":W.toFixed(0)+" mm"),c:F.width<=areaW()-2?"good":F.width<=areaW()?"warn":"bad"},
     {k:"Paper bridge between holes",v:(minBridge>1e8?"–":minBridge.toFixed(2)+" mm"),c:minBridge>1e8?"good":lvl(minBridge,MC.minBridge,MC.minBridge*0.85)},
     {k:"White margin around holes",v:minMargin.toFixed(2)+" mm",c:lvl(minMargin,MC.minMargin-1e-6,0.3)},
-    {k:"Room for centre hole (head 2)",v:(minCentre>1e8?"–":"bridge "+minCentre.toFixed(2)+" · margin "+minCentreMargin.toFixed(2)+" mm"),c:(minCentre>=MC.minBridge-1e-6&&minCentreMargin>=MC.minMargin-1e-6)?"good":"bad"},
     {k:"Carriage can reach every hole",v:reachLo.toFixed(1)+"–"+reachHi.toFixed(1)+" mm",c:(reachLo>=MC.xMin&&reachHi<=MC.xMax)?"good":"bad"},
     {k:"Thinnest printed spoke",v:thin.toFixed(2)+" mm ("+(thin*MC.dotsPerMM).toFixed(1)+" dots)",c:lvl(thin*MC.dotsPerMM,2,1)},
     {k:"Closest two seats",v:slotGap>1e8?"one seat":slotGap>=0?"apart by "+slotGap.toFixed(1)+" mm":"touch (overlap "+(-slotGap).toFixed(1)+" mm)",c:slotGap>=0?"good":"warn"},
@@ -1183,13 +1196,13 @@ function renderBench(){const box=document.getElementById("benchBox");if(!box)ret
     const c3=mk("Overlay","grey original · blue machine-safe");
     const discU=(F.RsMM)/F.u;
     paintGlyph(c1,orig.prims,orig.K,unitPx,{discPx:discU*unitPx});
-    const holes=[];const n=s.glyph.nodes.length;fab.prims.slice(0,n).forEach((q,k)=>{holes.push({x:q.ax,y:q.ay,rPx:(k===0?MC.holeCenter:MC.hole1)/2/F.u*unitPx,dashed:k===0})});
+    const holes=[];const n=s.glyph.nodes.length;fab.prims.slice(0,n).forEach((q,k)=>{if(k>0)holes.push({x:q.ax,y:q.ay,rPx:MC.hole1/2/F.u*unitPx,dashed:false})});
     paintGlyph(c2,fab.prims,fab.K,unitPx,{discPx:discU*unitPx,holes});
     paintGlyph(c3,fab.prims,fab.K,unitPx,{mode:"overlay",ghost:orig});
     const info=document.createElement("p");info.className="note";
     info.textContent="Seat "+(s.owner+1)+" · #"+(p.reg||"?")+" · balls raised to the minimum: "+fab.raised+" of "+fab.nodes+(fab.raised?" (name sizes flatten there)":" (same shape, scaled)");
     row.append(info);box.append(row)});
-  $("caption").textContent="Original and machine-safe glyphs drawn at the same pitch, so only the shape differs. Red: head 1 holes; dashed ring: reserved centre hole for head 2.";}
+  $("caption").textContent="Original and machine-safe glyphs drawn at the same pitch, so only the shape differs. Red: punched holes (Ø"+MC.hole1+" mm); the centre node is not punched.";}
 
 function buildFabPanel(){
   const sync=()=>{$("fabOn").checked=FAB.on;$("fabGap").value=FAB.gap;$("fabGapV").textContent=FAB.gap.toFixed(2)+" mm";
@@ -1220,21 +1233,21 @@ function cardBuild(seat){/* seat: 0-based */
   const topPx=Math.round(contentTop()*dpm),tailPx=Math.round(2*dpm),hdrPx=Math.round(MC.headerMM*dpm);
   const c=document.createElement("canvas");c.width=px;c.height=topPx+img.height+tailPx;const g=c.getContext("2d");
   g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.fillStyle="#000";g.fillRect(0,0,px,hdrPx);
-  const t=document.createElement("canvas");t.width=img.width;t.height=img.height;t.getContext("2d").putImageData(img,0,0);g.drawImage(t,0,topPx);
+  const t=document.createElement("canvas");t.width=img.width;t.height=img.height;t.getContext("2d").putImageData(img,0,0);g.drawImage(t,patternShiftDots()+offDots(),topPx);
   const d=g.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const l=0.299*d.data[i]+0.587*d.data[i+1]+0.114*d.data[i+2];const v=l<128?0:255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
   g.putImageData(d,0,0);
   const top=topPx/dpm,holes=[],reserved=[];
   glyphNodes(scene,full).forEach(gl=>{if(gl.owner===seat)return;const reg=(state.event.people[gl.owner]||{}).reg;
-    gl.nodes.forEach(n=>{const h={x:+(n.x*W).toFixed(3),y:+(top+n.y*W).toFixed(3),owner_seat:gl.owner+1,owner_reg:reg};
-      if(n.center){if(MC.head2Installed)holes.push({...h,head:2});else reserved.push(h)}else holes.push({...h,head:1})})});
+    gl.nodes.forEach(n=>{const h={x:+(n.x*W+shiftMM()+offMM()).toFixed(3),y:+(top+n.y*W).toFixed(3),owner_seat:gl.owner+1,owner_reg:reg};
+      if(!n.center)holes.push({...h,head:1})})});
   holes.sort((a,b)=>a.y-b.y||a.x-b.x);
-  const align=alignHoles(W).map(a=>({x:+a.x.toFixed(3),y:+a.y.toFixed(3),head:1}));
+  const align=alignHoles(W).map(a=>({x:+(a.x+offMM()).toFixed(3),y:+a.y.toFixed(3),head:1}));
   const lengthMM=c.height/dpm,maxY=Math.max(0,...holes.map(h=>h.y));
   return {canvas:c,holes,reserved,align,lengthMM,tearRoom:lengthMM-maxY+MC.tearMargin,stem:cardStem(seat)}}
 function cardJSON(seat,b){const p=state.event.people[seat]||{};
   return {format:"tqr-card/1",generator:"TangibleQR Generator 2.0",machine:MC.version,meeting:meetingId(),seat:seat+1,reg:p.reg,
     png:b.stem+".png",width_px:b.canvas.width,dots_per_mm:MC.dotsPerMM,length_mm:+b.lengthMM.toFixed(3),
-    holes:b.holes,align:b.align,reserved_centre_holes:b.reserved}}
+    holes:b.holes,align:b.align}}
 function meetingJSON(cards){const e=state.event;
   return {format:"tqr-meeting/1",generator:"TangibleQR Generator 2.0",meeting:meetingId(),date:e.date,time:e.time,same_image:BUNDLE.same,
     printer:{width_px:MC.printDots,dots_per_mm:MC.dotsPerMM},
@@ -1271,7 +1284,7 @@ function paintPrinterPreview(){const s=BUNDLE.seat-1;const b=cardBuild(s);const 
   b.holes.forEach(h=>ring(h,h.head===2?MC.holeCenter:MC.hole1));b.reserved.forEach(h=>ring(h,MC.holeCenter,true));b.align.forEach(h=>ring(h,MC.hole1));g.setLineDash([]);
   if(SIM.order)drawPunchOrder(g,b,z);
   mainCanvas.setAttribute("aria-label","Printer image for "+seatLabel(s));
-  $("caption").textContent="Printer image for "+seatLabel(s)+": "+b.canvas.width+" × "+b.canvas.height+" dots ("+b.lengthMM.toFixed(1)+" mm long), black and white only. Red rings: "+b.holes.length+" holes"+(b.align.length?" + "+b.align.length+" alignment holes":"")+"; dashed: reserved centre holes. "+(BUNDLE.same?"Every card prints every glyph white.":"Other seats' glyphs print black; only their holes show.")}
+  $("caption").textContent="Printer image for "+seatLabel(s)+": "+b.canvas.width+" × "+b.canvas.height+" dots ("+b.lengthMM.toFixed(1)+" mm long), black and white only. Red rings: "+b.holes.length+" holes"+(b.align.length?" + "+b.align.length+" alignment holes":"")+" (Ø"+MC.hole1+" mm). "+(BUNDLE.same?"Every card prints every glyph white.":"Other seats' glyphs print black; only their holes show.")+(patternShiftDots()?" Ink centred: moved "+(shiftMM()>0?"right ":"left ")+Math.abs(shiftMM()).toFixed(2)+" mm.":"")+(offDots()?" Print offset "+offMM()+" mm.":"")}
 
 /* ============================== sim.js (2.0): stack, punch order, timing ============================== */
 /* Builds the real printer cards (same code as the export), stacks the selected seats' cards with a random
