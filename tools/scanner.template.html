@@ -58,6 +58,7 @@ button:focus-visible,.btn:focus-within{outline:2px solid var(--accent);outline-o
 .badge.away{border:1px solid var(--line);color:var(--muted)}
 .order{font:12px var(--font-mono);color:var(--muted);width:22px;text-align:center}
 .note{font-size:12px;color:var(--muted);margin:0}
+.codeform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}.codeform input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;min-width:0;flex:1 1 140px}
 .warn{font-size:13px;color:var(--warn);margin:0}
 .err{font-size:13px;color:var(--bad);margin:0}
 .ok{font-size:13px;color:var(--good);margin:0}
@@ -95,6 +96,8 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
   <section class="panel">
     <h2>Archive</h2>
     <p class="note" id="archInfo">Loading the archive.</p>
+    <form id="codeForm" class="codeform" hidden><label for="codeIn">Event code</label><input id="codeIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Open archive</button></form>
+    <p class="note" id="codeErr" aria-live="polite"></p>
     <div class="row">
       <span class="btn small">Import archive JSON<input type="file" id="archIn" accept=".json,application/json" aria-label="Import archive JSON"></span>
       <button class="btn small" id="archClear">Remove imported entries</button>
@@ -118,7 +121,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
 /* ============================== scanner ============================== */
 const $=id=>document.getElementById(id);
 /*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build.js copies this part) */
-const ARCH={info:t=>{}};
+const ARCH={info:t=>{},lock:status=>{}};
 const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
 const ARCH_SCAN_KEY="tqr-scanner-archive";
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -495,7 +498,8 @@ async function loadArchive(){
   const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
   add(lsRead("mcg-archive"),"the generator in this browser");
   add(lsRead(ARCH_SCAN_KEY).concat(ARCH.extra||[]),"imported files");
-  try{const r=await fetch("../data/archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
+  const site=await openSiteArchive(savedCode());ARCH.site=site.status;if(site.status==="ok")add(site.entries,"this site's archive");else if(site.status==="bad")saveCode("");
+  ARCH.lock(site.status);
   ARCHIVE=all;
   ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
   await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));
@@ -508,9 +512,15 @@ async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())
   const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length)return "No event or personal entries in that file.";
   const saved=lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok));if(!saved)ARCH.extra=(ARCH.extra||[]).concat(ok);
   await loadArchive();return saved?"":"Browser storage is full or unavailable, so the import lasts until you close this page."}
+/* the event code opens the site's encrypted archive; kept in this browser. Resolves to an error message, or "" */
+async function unlockArchive(code){if(!normCode(code))return "Enter the event code.";saveCode(code);await loadArchive();
+  return ARCH.site==="ok"?"":ARCH.site==="nocrypto"?"This browser can't open the archive. Open the page over https.":"That code doesn't open the archive. Check it and try again."}
 async function clearImported(){try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}ARCH.extra=[];await loadArchive()}
 /*@@ENGINE-END@@*/
 ARCH.info=t=>$("archInfo").textContent=t;
+const LOCK_MSG={locked:"This site's archive is locked. Enter the event code once to use it.",bad:"That code doesn't open the archive.",nocrypto:"This site's archive is locked, and this browser can only open it over https. Use the https link."};
+ARCH.lock=status=>{$("codeForm").hidden=!(status==="locked"||status==="bad");$("codeErr").textContent=LOCK_MSG[status]||""};
+$("codeForm").addEventListener("submit",async e=>{e.preventDefault();$("codeErr").textContent="Opening…";const err=await unlockArchive($("codeIn").value);$("codeErr").textContent=err;if(!err)$("codeIn").value=""});
 $("archIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("archErr").textContent="";
   $("archErr").textContent=await importArchive(f);if(lastFrame)runScan(lastFrame)});
 $("archClear").onclick=()=>clearImported();

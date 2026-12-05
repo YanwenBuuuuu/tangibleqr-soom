@@ -347,7 +347,7 @@ label.btn{display:flex;margin-top:10px;font:600 16px/1.2 var(--ui)}
 window.TQREngine=(()=>{"use strict";
 /*@@CORE@@*/
 /*@@ENGINE@@*/
-return {prepare,scanFrame,loadArchive,importArchive,clearImported,ARCH,archive:()=>ARCHIVE,MAX_REG};
+return {prepare,scanFrame,loadArchive,importArchive,clearImported,unlockArchive,ARCH,archive:()=>ARCHIVE,MAX_REG};
 })();
 </script>
 <script>
@@ -618,6 +618,7 @@ scan:()=>{const D=data();if(!D.events.length)return`<section><h1 class="d1">Scan
  <div class="scanacts">${live?`<button class="btn pri" data-act="cam" id="sc-cam">${SC.stream?'Stop camera':'Start camera'}</button>`:''}<label class="btn${live?'':' pri'}" for="sc-file">${live?'Photo':'Take or choose a photo'}</label><input class="vh" type="file" id="sc-file" accept="image/*" capture="environment"><button class="btn sm" data-act="torch" id="sc-torch" hidden aria-pressed="false">Light</button></div>
  ${window.TQREngine&&!window.isSecureContext?'<p class="fine">The live camera opens only on a secure (https) link. A photo works anywhere and opens the camera on a phone.</p>':''}
  <p class="fine" id="sc-arch">${esc(SC.info)}</p>
+ <form id="sc-code" novalidate ${SC.locked?'':'hidden'}><p class="fine">The card archive on this site is locked. Enter the event code once to use it.</p><label for="sc-code-in">Event code<input id="sc-code-in" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p class="err" id="sc-code-err" role="alert">${esc(SC.codeErr||'')}</p><button class="btn pri">Open the archive</button></form>
  <div class="rowlist" style="margin-top:12px"><label class="row" for="sc-arch-in"><span>Add a card archive from the generator</span><span class="mono">.json</span></label><input class="vh" type="file" id="sc-arch-in" accept=".json,application/json"></div>
  <h2 class="lab">Demo scan <span class="badgetag">sample</span></h2><p class="fine" style="margin-top:0">No card with you? These sample attendees are standing nearby. Tap one to collect a moment.</p>
  <div class="demo">${pool.map(p=>`<button data-act="demoscan" data-id="${p.id}" aria-label="Demo scan: ${esc(p.n)}">${gsvg(p.id,INK)}<span><b>${esc(p.n)}</b><span>${esc(p.a)}</span></span></button>`).join('')||'<p class="meta">You’ve collected everyone in the sample.</p>'}</div></section>`},
@@ -747,9 +748,10 @@ window.TangibleQR={receive};
 /* ================= the reader: camera, photos and what a card means here =================
    A personal ID card brings one person. An event card (or a stack of them) shows who was there, and who is here now:
    pick the people to keep. Cards are matched against the generator's archive (same site, or an imported .json). */
-const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'Preparing the card archive.',last:null};
+const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'Preparing the card archive.',last:null,locked:false,codeErr:''};
 const ENG=window.TQREngine;
-if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
+if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};
+ ENG.ARCH.lock=status=>{const on=status==='locked'||status==='bad'||status==='nocrypto';SC.locked=on;SC.codeErr=status==='bad'?'That code doesn’t open the archive.':status==='nocrypto'?'This browser can only open the archive over https. Use the https link.':'';const f=$('#sc-code');if(f){f.hidden=!on;const er=$('#sc-code-err');if(er)er.textContent=SC.codeErr}};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
 else SC.info='The card reader is not built into this copy. Run tools/build.js.';
 const scMsg=t=>{const el=$('#sc-msg');if(el)el.textContent=t};
 async function camStart(){if(!ENG)return;if(!window.isSecureContext)return scMsg('The live camera needs a secure (https) link. Take a photo instead.');
@@ -877,6 +879,7 @@ document.addEventListener('input',e=>{const el=e.target;
  if(el.id&&el.id.startsWith('otp-')){const d=el.value.replace(/\D/g,'');if(d.length>1){d.slice(0,6).split('').forEach((c,i)=>{const b=$('#otp-'+i);if(b)b.value=c});$('#otp-5').focus();return}el.value=d;if(d){const n=$('#otp-'+(+el.id.slice(4)+1));n&&n.focus()}}
  if(el.id==='q'){UI.q=el.value;const ev=curEv();$('#moments').innerHTML=momentsList(ev)}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
+ if(f.id==='sc-code'){if(!ENG)return;const er=$('#sc-code-err'),inp=$('#sc-code-in');er.textContent='Opening…';ENG.unlockArchive(inp.value).then(err=>{SC.codeErr=err;er.textContent=err;if(!err){inp.value='';toast('Card archive opened')}});return}
  if(f.id==='f-signup'){const name=$('#su-name').value.trim(),email=$('#su-email').value.trim().toLowerCase(),pass=$('#su-pass').value,err=$('#su-err');
   if(!name)return err.textContent='Add your name.';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return err.textContent='That email doesn’t look right.';if(pass.length<8)return err.textContent='Use at least 8 characters for your password.';
   if(DB.accounts[email])return err.textContent='There’s already an account with that email on this device. Sign in instead.';

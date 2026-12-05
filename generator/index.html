@@ -287,6 +287,8 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
         <span class="btn file">Import JSON<input type="file" id="arImport" accept=".json,application/json"></span>
       </div>
       <p class="err" id="arErr"></p>
+      <form class="row" id="siteCode" hidden><label for="siteCodeIn">Event code (opens the site's archive)</label><input id="siteCodeIn" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn">Open</button></form>
+      <p class="err" id="siteCodeErr" aria-live="polite"></p>
       <p class="note">Each entry stores its inputs and both styles, so opening it regenerates the exact pattern.</p>
     </div>
   </section>
@@ -632,6 +634,24 @@ function markField(x,y,H){let f=1e9;const C=markCenters(H);for(let k=0;k<4;k++){
 /* scale for the grid spacing so the corner balls clear the marks. Rs: machine-safe slot ball radius (card units, fixed), or 0 */
 function markFit(st,g,H,sp,Rs){const big=Math.max(1,st.slotScale||1,1+(st.nameBallRange||0)),need=MARK.ro+MARK.gap;let s=1;
   for(let it=0;it<60;it++){const S=sp*s,ox=(1-(g-1)*S)/2,oy=(H-(g-1)*S)/2;if(Math.hypot(ox-MARK.inset,oy-MARK.inset)-Math.max(st.nodeRadius*S*big,Rs||0)>=need)break;s*=0.99}return s}
+/* ============================== the site's archive, encrypted (data/archive.enc.json) ============================== */
+/* Patterns carry names, registration numbers and who met whom, so the site only holds them encrypted. A phone enters the
+   event code once; it is kept in this browser. AES-GCM, key from the code by PBKDF2-SHA256. tools/archive-crypt.js makes the file. */
+const SITE_ARCHIVE="../data/archive.enc.json",CODE_KEY="tqr-event-code";
+const normCode=c=>String(c||"").trim().toUpperCase().replace(/\s+/g,"");
+function savedCode(){try{return localStorage.getItem(CODE_KEY)||""}catch(e){return ""}}
+function saveCode(c){try{if(c)localStorage.setItem(CODE_KEY,normCode(c));else localStorage.removeItem(CODE_KEY)}catch(e){}}
+const b64bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+/* resolves to {status:"none"} (no archive on the site), "locked" (no code yet), "bad" (wrong code), "nocrypto", or {status:"ok",entries} */
+async function openSiteArchive(code){let j;
+  try{const r=await fetch(SITE_ARCHIVE,{cache:"no-store"});if(!r.ok)return {status:"none"};j=await r.json()}catch(e){return {status:"none"}}
+  if(!j||j.format!=="tqr-archive-enc/1")return {status:"none"};
+  if(!normCode(code))return {status:"locked"};
+  if(!(window.crypto&&crypto.subtle))return {status:"nocrypto"};
+  try{const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(normCode(code)),"PBKDF2",false,["deriveKey"]);
+    const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b64bytes(j.salt),iterations:j.iter},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+    const a=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64bytes(j.iv)},key,b64bytes(j.ct))));
+    return Array.isArray(a)?{status:"ok",entries:a}:{status:"bad"}}catch(e){return {status:"bad"}}}
 /* ============================== app state ============================== */
 const $=id=>document.getElementById(id);
 MARKS_ON=lsGet("mcg-marks")!=="0";
@@ -859,10 +879,11 @@ $("saveArchive").onclick=async()=>{const entry=entryFromState();
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
   else saveLocal(entry)};
 function saveLocal(entry){const a=localArchive();a.unshift({...entry,id:"l"+Date.now()});if(!lsSet("mcg-archive",JSON.stringify(a))){toast("Browser storage is full or unavailable");return}if(archiveMode==="local"){archiveItems=a;renderArchive()}toast("Saved in this browser")}
-/* sample patterns published with the site (data/archive.json): the scanner and app already know them, so cards printed from them scan */
+/* the site's archive (encrypted, opened with the event code): the scanner and app know these, so cards printed from them scan */
 let SAMPLES=[];
-async function loadSamples(){try{const r=await fetch("../data/archive.json",{cache:"no-store"});if(!r.ok)return;const j=await r.json();if(!Array.isArray(j))return;
-  SAMPLES=j.filter(x=>x&&(x.type==="event"||x.type==="personal")&&x.inputs).map((x,i)=>({...x,id:"sample"+i,sample:true}));renderArchive()}catch(e){}}
+async function loadSamples(){const r=await openSiteArchive(savedCode());const box=$("siteCode");if(box)box.hidden=r.status==="none"||r.status==="ok";
+  if(r.status==="bad"){saveCode("");$("siteCodeErr").textContent="That code doesn't open the site's archive."}
+  SAMPLES=r.status==="ok"?r.entries.filter(x=>x&&(x.type==="event"||x.type==="personal")&&x.inputs).map((x,i)=>({...x,id:"sample"+i,sample:true})):[];renderArchive();return r.status}
 const allArchive=()=>archiveItems.concat(SAMPLES);
 function renderArchive(){const grid=$("archiveGrid");
   $("archiveSrc").textContent=archiveMode==="shared"?"Shared archive: everyone with access to this page sees the same entries."+(dbCanWrite?"":" You can view but not add."):"This browser's archive. Entries stay on this device only.";
@@ -913,6 +934,7 @@ async function initCapabilities(){
     err=>{clearTimeout(timer);archiveMode="local";archiveItems=localArchive();renderArchive()});
 }
 archiveItems=localArchive();loadSamples();
+$("siteCode").addEventListener("submit",async e=>{e.preventDefault();$("siteCodeErr").textContent="";saveCode($("siteCodeIn").value);const s=await loadSamples();if(s==="ok")toast("Opened the site's archive")});
 syncMarks();document.querySelectorAll(".marksOn").forEach(el=>el.addEventListener("change",e=>{MARKS_ON=e.target.checked;lsSet("mcg-marks",MARKS_ON?"1":"0");syncMarks();t0Cache=null;requestRender(false)}));
 
 /* ============================== machine.js (2.0) ============================== */
