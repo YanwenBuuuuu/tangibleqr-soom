@@ -689,9 +689,16 @@ function downsample(g,w,h,f){if(f===1)return {g,w,h};const W=Math.floor(w/f),H=M
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0;for(let j=0;j<f;j++){const r=(y*f+j)*w+x*f;for(let i=0;i<f;i++)s+=g[r+i]}o[y*W+x]=s/k}return {g:o,w:W,h:H}}
 
 /* ---------- card detection: bright paper on a darker surface ---------- */
-function detectCard(g,w,h){
-  const t=otsu(g),lv=localLevels(g,w,h,Math.max(12,Math.round(Math.max(w,h)/40)));const bin=new Uint8Array(w*h);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=lv.ink(x+0.5,y+0.5),b=lv.paper(x+0.5,y+0.5);bin[i]=b-a>0.05&&g[i]>(a+b)/2?1:0}
+function detectCard(g,w,h){const r=detectCardBy(g,w,h,false);if(!r.fail)return r;const r2=detectCardBy(g,w,h,true);return r2.fail?r:r2}
+/* global: paper is brighter than the table. Threshold halfway between the table (the frame's border) and the paper's white.
+   Helps on a mid-grey table when the black pattern fills most of the card and local contrast can't tell paper from table */
+function detectCardBy(g,w,h,global){
+  const t=otsu(g),bin=new Uint8Array(w*h);
+  if(global){const bd=[];for(let x=0;x<w;x++){bd.push(g[x],g[(h-1)*w+x])}for(let y=0;y<h;y++){bd.push(g[y*w],g[y*w+w-1])}bd.sort((a,b)=>a-b);
+    const surf=bd[bd.length>>1],all=Array.from(g).sort((a,b)=>a-b),white=all[Math.floor(all.length*0.985)];if(white-surf<0.12)return {fail:"No card found."};
+    const th=(surf+white)/2;for(let i=0;i<w*h;i++)bin[i]=g[i]>th?1:0}
+  else{const lv=localLevels(g,w,h,Math.max(12,Math.round(Math.max(w,h)/40)));
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=lv.ink(x+0.5,y+0.5),b=lv.paper(x+0.5,y+0.5);bin[i]=b-a>0.05&&g[i]>(a+b)/2?1:0}}
   const lab=new Int32Array(w*h),stack=new Int32Array(w*h);let cur=0,best=null;const comps=[];
   for(let s=0;s<w*h;s++){if(!bin[s]||lab[s])continue;cur++;let sp=0,size=0,touch=0,sx=0,sy=0;stack[sp++]=s;lab[s]=cur;
     while(sp){const p=stack[--sp];size++;const x=p%w,y=(p/w)|0;sx+=x;sy+=y;if(x===0||y===0||x===w-1||y===h-1)touch++;
@@ -828,7 +835,7 @@ function scanFrame(fr){
   if(mk)frames.push(mf(mk));const nMarks=frames.length;
   let r=null;
   for(let t=0;t<2;t++){
-    if(t===1){if(r&&(isFinalStatus(r.status)||r.status==="loose"))break;const det=detectCard(D.g,D.w,D.h);if(det.fail){if(!r)return {status:"nocard",message:mk?det.fail:"No card found. Fit the whole card in view, with its four corner marks."};break}
+    if(t===1){if(r&&isFinalStatus(r.status))break;const det=detectCard(D.g,D.w,D.h);if(det.fail){if(!r)return {status:"nocard",message:mk?det.fail:"No card found. Fit the whole card in view, with its four corner marks."};break}
       /* a square card or a 48 × 58.5 mm (Generator 2.0) card: perspective blurs the two, so a shape in between tries both */
       const q=det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]),qa=quadAspect(q);
       if(qa<1.3)frames.push({kind:"corners",img:q,oriented:false,how:"card edge"});
@@ -860,8 +867,11 @@ function matchFrame(fr,F){
   const okK=aspect=>turnsOf(F).filter(k=>{if(Math.abs(aspect-1)<0.02)return true;const q=cardQuad(turned(F,k),aspect),top=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),side=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1]);return side>=top});
   const scoreRef=(ref,W)=>{let best=-2,bk=0;for(const k of okK(ref.aspect)){const s=dot(W===MATCH_W?ref.vec:ref.fine,obs(ref.aspect,k,W).vec);if(s>best){best=s;bk=k}}return {s:best,k:bk}};
   const ev=[],ps=[];
-  for(const ref of REFS){const r=scoreRef(ref,MATCH_W);(ref.kind==="event"?ev:ps).push({ref,...r})}
-  for(const ref of GENERIC){const r=scoreRef(ref,MATCH_W);ps.push({ref,...r})}
+  /* a card found by its corner marks has them, so only patterns printed with marks can be it (the same meeting can be in
+     the archive both ways, and the two look almost alike) */
+  const fits=ref=>F.kind!=="marks"||!!(ref.entry?ref.entry.marks:ref.marks);
+  for(const ref of REFS){if(!fits(ref))continue;const r=scoreRef(ref,MATCH_W);(ref.kind==="event"?ev:ps).push({ref,...r})}
+  for(const ref of GENERIC){if(!fits(ref))continue;const r=scoreRef(ref,MATCH_W);ps.push({ref,...r})}
   ev.sort((a,b)=>b.s-a.s);ps.sort((a,b)=>b.s-a.s);
   /* second pass at a finer size for the closest events, so look-alike layouts are told apart by IDs and path widths */
   for(const c of ev.slice(0,6)){const ref=c.ref;if(!ref.fine){const n=(ref.entry.inputs.people||[]).length;ref.fine=inkVec(ref.comp,FINE_W,ALL_PRINTED(n))}Object.assign(c,scoreRef(ref,FINE_W),{fine:true})}
