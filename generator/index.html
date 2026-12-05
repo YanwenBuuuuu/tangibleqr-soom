@@ -926,12 +926,9 @@ $("arImport").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(
 async function initCapabilities(){
   if(!(window.claude&&typeof window.claude.use==="function")){archiveItems=localArchive();renderArchive();return}
   try{DL=await window.claude.use("downloads")}catch(e){DL=null}
-  let db=null;try{db=await window.claude.use("db")}catch(e){db=null}
-  if(!db){archiveItems=localArchive();renderArchive();return}
-  DB=db;archiveMode="shared";
-  const timer=setTimeout(()=>{$("archiveSrc").textContent="The shared archive can't be reached yet."},10000);
-  DB.collection("archive").orderBy("createdAt","desc").limit(300).onSnapshot(snap=>{if(!snap.metadata.fromCache)clearTimeout(timer);archiveItems=snap.docs.map(d=>({id:d.id,...d.data()}));renderArchive()},
-    err=>{clearTimeout(timer);archiveMode="local";archiveItems=localArchive();renderArchive()});
+  /* no shared archive: entries hold names, registration numbers and who met whom, so they stay in this browser only.
+     To give phones a meeting, export it and add it to the site's encrypted archive (tools/archive-crypt.js). */
+  archiveItems=localArchive();renderArchive();
 }
 archiveItems=localArchive();loadSamples();
 $("siteCode").addEventListener("submit",async e=>{e.preventDefault();$("siteCodeErr").textContent="";saveCode($("siteCodeIn").value);const s=await loadSamples();if(s==="ok")toast("Opened the site's archive")});
