@@ -41,6 +41,21 @@ TQR_EVENT_CODE=<code> node tools/archive-crypt.js decrypt > archive.json
 TQR_EVENT_CODE=<code> node tools/archive-crypt.js encrypt archive.json
 ```
 
+### Recordings
+
+When cards are stacked, the scanner and the app play the recordings of the people in the stack only, in speaking order;
+everyone's, only when everyone is there. Each recording is its own encrypted file in `data/audio/`, with a random key kept
+inside the encrypted archive, so it can't be played without the event code, and a phone downloads it only when its owner
+is in the stack.
+
+- In the generator, **Upload audio** shapes the person's voice from the recording and keeps it for playback;
+  **Playback only** keeps a recording without changing the pattern (for cards already printed). Recordings stay in that
+  browser until **Archive → Export archive JSON**, which includes them.
+- For a meeting already in the site's archive: `node tools/archive-crypt.js attach archive.json "2026-11-08 12:12" 125 voice.m4a`
+  then encrypt again.
+
+Ask for consent before recording anyone, and remove a recording (delete it from `archive.json`, encrypt again) when asked.
+
 It currently holds the generator's default meeting (2026-11-08 12:12, five people) with and without corner marks,
 three more sample meetings, and five personal cards.
 

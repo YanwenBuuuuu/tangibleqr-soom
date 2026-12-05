@@ -652,6 +652,18 @@ async function openSiteArchive(code){let j;
     const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b64bytes(j.salt),iterations:j.iter},base,{name:"AES-GCM",length:256},false,["decrypt"]);
     const a=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64bytes(j.iv)},key,b64bytes(j.ct))));
     return Array.isArray(a)?{status:"ok",entries:a}:{status:"bad"}}catch(e){return {status:"bad"}}}
+/* recordings: each one is its own encrypted file, data/audio/<id>.bin (12-byte iv, then AES-GCM ciphertext). Its random key
+   is kept inside the encrypted archive entry (person.rec={id,mime,key}), so only a browser that opened the archive can play it,
+   and a phone downloads a recording only when its owner is in the stack. rec.data (a data: URL) is a recording not yet uploaded. */
+const AUDIO_DIR="../data/audio/",audioURLs=new Map();
+async function recordingURL(rec){if(!rec)return null;
+  if(typeof rec.data==="string"&&/^data:audio\//.test(rec.data))return rec.data;
+  if(!/^[0-9a-f]{16,64}$/.test(String(rec.id||""))||!rec.key||!(window.crypto&&crypto.subtle))return null;
+  if(audioURLs.has(rec.id))return audioURLs.get(rec.id);
+  try{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;const buf=new Uint8Array(await r.arrayBuffer());
+    const key=await crypto.subtle.importKey("raw",b64bytes(rec.key),"AES-GCM",false,["decrypt"]);
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},key,buf.slice(12));
+    const url=URL.createObjectURL(new Blob([pt],{type:rec.mime||"audio/mpeg"}));audioURLs.set(rec.id,url);return url}catch(e){return null}}
 /* ============================== app state ============================== */
 const $=id=>document.getElementById(id);
 MARKS_ON=lsGet("mcg-marks")!=="0";
@@ -789,6 +801,7 @@ function renderPeople(){
       '<div class="meta"><span class="dot" style="background:rgb('+c.join(",")+')"></span><span>Speaker '+(i+1)+'</span><span class="chip">'+(p.source==="audio"?"audio":"simulated")+' · '+p.dur+' s</span>'+
       (regCount[p.reg]>1?'<span class="chip bad">Same ID # as another person</span>':'')+
       '<span class="btn small file">Upload audio<input type="file" accept="audio/*" data-au="'+i+'" aria-label="Upload audio for person '+(i+1)+'"></span>'+
+      '<span class="btn small file" title="Keep a recording to play back, without changing the pattern (for cards already printed)">'+(p.rec?'Recording kept ✓':'Playback only')+'<input type="file" accept="audio/*" data-play="'+i+'" aria-label="Recording to play back for person '+(i+1)+', pattern unchanged"></span>'+
       (p.source==="audio"?'<button class="btn small" data-sim="'+i+'">Use simulated</button>':'')+'</div>';
     box.append(d);
     d.querySelector("#pn"+i).addEventListener("input",e=>{p.name=e.target.value;updateViewSel();requestRender(true)});
@@ -800,11 +813,23 @@ function renderPeople(){
 $("people").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;const ps=state.event.people;
   if(b.dataset.up){const i=+b.dataset.up;[ps[i-1],ps[i]]=[ps[i],ps[i-1]];}
   else if(b.dataset.rm){ps.splice(+b.dataset.rm,1);state.stack=new Set([...state.stack].filter(i=>i<ps.length))}
-  else if(b.dataset.sim){const i=+b.dataset.sim;Object.assign(ps[i],{source:"sim",...simVoice(ps[i].name,i,state.event.regen)})}
+  else if(b.dataset.sim){const i=+b.dataset.sim;Object.assign(ps[i],{source:"sim",rec:null,...simVoice(ps[i].name,i,state.event.regen)})}
   else return;
   renderPeople();requestRender(false)});
-$("people").addEventListener("change",async e=>{const inp=e.target;if(!inp.dataset||inp.dataset.au===undefined)return;const f=inp.files[0];if(!f)return;const i=+inp.dataset.au;
-  toast("Reading "+f.name);try{const r=await analyzeAudio(f);Object.assign(state.event.people[i],{source:"audio",dur:r.dur,env:r.env});renderPeople();requestRender(false);toast(f.name+": "+r.dur+" s")}
+/* recordings stay in this browser (IndexedDB) until the archive is exported; entries only name them (rec.id) */
+const RecDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const q=indexedDB.open("tqr-recordings",1);q.onupgradeneeded=()=>q.result.createObjectStore("rec");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))},
+  async put(id,blob){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("rec","readwrite");t.objectStore("rec").put(blob,id);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
+  async get(id){const db=await this.open();return new Promise((res,rej)=>{const q=db.transaction("rec").objectStore("rec").get(id);q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)})}};
+async function keepRecording(f){const buf=await f.arrayBuffer(),h=await crypto.subtle.digest("SHA-256",buf);
+  const id=[...new Uint8Array(h)].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join(""),mime=f.type||"audio/mpeg";
+  await RecDB.put(id,new Blob([buf],{type:mime}));return {id,mime}}
+const blobToDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+$("people").addEventListener("change",async e=>{const inp=e.target;if(!inp.dataset)return;const f=inp.files&&inp.files[0];if(!f)return;
+  /* playback only: keep the recording for listening, leave the card's voice shape as it is (for cards already printed) */
+  if(inp.dataset.play!==undefined){const i=+inp.dataset.play;try{state.event.people[i].rec=await keepRecording(f);renderPeople();toast(f.name+" kept for playback. The card's pattern is unchanged.")}catch(err){toast("Couldn't keep that recording in this browser.")}return}
+  if(inp.dataset.au===undefined)return;const i=+inp.dataset.au;
+  toast("Reading "+f.name);try{const r=await analyzeAudio(f);let rec=null;try{rec=await keepRecording(f)}catch(err){}
+    Object.assign(state.event.people[i],{source:"audio",dur:r.dur,env:r.env,rec});renderPeople();requestRender(false);toast(f.name+": "+r.dur+" s"+(rec?"":" (couldn't keep the file for playback)"))}
   catch(err){toast("Couldn't read that audio file. Try a WAV or MP3.")}});
 $("addPerson").onclick=()=>{const ps=state.event.people;if(ps.length>=10)return;const name="P"+(ps.length+1);ps.push({name,reg:nextReg(),source:"sim",...simVoice(name,ps.length,state.event.regen)});renderPeople();requestRender(false)};
 $("regen").onclick=()=>{state.event.regen++;state.event.people.forEach((p,i)=>{if(p.source==="sim")Object.assign(p,simVoice(p.name,i,state.event.regen))});renderPeople();requestRender(false)};
@@ -907,14 +932,20 @@ function openEntry(it){
   const styles=it.styles||{};if(styles.glyph)applyFab(styles.glyph);if(styles.personal)applyStyle("personal",styles.personal);if(styles.event)applyStyle("event",styles.event);if(!it.styles&&it.style)applyStyle("event",it.style);
   if(it.type==="test"){if(it.machine){MC=cleanMachine(it.machine);saveMachine();buildMachinePanel()}
     const ti=(it.inputs&&it.inputs.test)||{};tstate.id=TESTDEF.some(d=>d.id===ti.id)?ti.id:"t0";tstate.seat=Math.max(1,Math.round(+ti.seat||1));tstate.sheet=!!ti.sheet;
-    const ev=it.inputs&&it.inputs.event;if(ev){state.event={date:ev.date,time:ev.time,regen:ev.regen||0,people:(ev.people||[]).slice(0,10).map((p,i)=>({name:String(p.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+p.reg||i+1))),source:p.source==="audio"?"audio":"sim",dur:+p.dur||10,env:(p.env||[]).slice(0,8).map(Number)})),layers:{stamp:true,slot:true,path:true,voice:true,...(ev.layers||{})}};
+    const ev=it.inputs&&it.inputs.event;if(ev){state.event={date:ev.date,time:ev.time,regen:ev.regen||0,people:(ev.people||[]).slice(0,10).map((p,i)=>({name:String(p.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+p.reg||i+1))),source:p.source==="audio"?"audio":"sim",dur:+p.dur||10,env:(p.env||[]).slice(0,8).map(Number),rec:p.rec&&p.rec.id?{id:String(p.rec.id),mime:String(p.rec.mime||""),...(p.rec.key?{key:String(p.rec.key)}:{})}:null})),layers:{stamp:true,slot:true,path:true,voice:true,...(ev.layers||{})}};
       $("evDate").value=state.event.date;$("evTime").value=state.event.time;renderPeople()}
     syncTestsPanel();setTab("tests");toast("Opened with its saved machine profile");return}
   if(it.type==="personal"){state.personal={name:String(it.inputs.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+it.inputs.reg||1)))};$("pName").value=state.personal.name;$("pReg").value=state.personal.reg;setTab("personal")}
-  else{const inp=it.inputs;state.event={date:inp.date,time:inp.time,regen:inp.regen||0,people:(inp.people||[]).slice(0,10).map((p,i)=>({name:String(p.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+p.reg||i+1))),source:p.source==="audio"?"audio":"sim",dur:+p.dur||10,env:(p.env||[]).slice(0,8).map(Number)})),layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})}};
+  else{const inp=it.inputs;state.event={date:inp.date,time:inp.time,regen:inp.regen||0,people:(inp.people||[]).slice(0,10).map((p,i)=>({name:String(p.name||""),reg:Math.min(MAX_REG,Math.max(1,Math.round(+p.reg||i+1))),source:p.source==="audio"?"audio":"sim",dur:+p.dur||10,env:(p.env||[]).slice(0,8).map(Number),rec:p.rec&&p.rec.id?{id:String(p.rec.id),mime:String(p.rec.mime||""),...(p.rec.key?{key:String(p.rec.key)}:{})}:null})),layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})}};
     $("evDate").value=state.event.date;$("evTime").value=state.event.time;["stamp","slot","path","voice"].forEach(k=>$("L_"+k).checked=!!state.event.layers[k]);state.view="full";renderPeople();setTab("event")}
   toast("Opened with its saved style")}
-$("arExport").onclick=()=>offerFile("tangibleqr-archive.json",JSON.stringify(archiveItems.map(({id,...r})=>r),null,1),"text");
+/* the exported file carries each kept recording (as a data: URL), so tools/archive-crypt.js can encrypt it for the site */
+$("arExport").onclick=async()=>{let missing=0;const out=[];
+  for(const {id,...r} of archiveItems){const e=JSON.parse(JSON.stringify(r));
+    for(const p of (e.inputs&&e.inputs.people)||[]){if(!p.rec||!p.rec.id||p.rec.key||p.rec.data)continue;let b=null;try{b=await RecDB.get(p.rec.id)}catch(err){}
+      if(b)p.rec.data=await blobToDataURL(b);else{missing++;delete p.rec}}
+    out.push(e)}
+  await offerFile("tangibleqr-archive.json",JSON.stringify(out,null,1),"text");if(missing)toast(missing+" recording(s) aren't in this browser and were left out")};
 $("arImport").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("arErr").textContent="";let arr;
   try{arr=JSON.parse(await f.text())}catch(err){$("arErr").textContent="That file isn't valid JSON. Use a file exported from this archive.";return}
   if(!Array.isArray(arr)){$("arErr").textContent="Expected a list of archive entries.";return}
