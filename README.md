@@ -78,4 +78,6 @@ This writes `scanner/index.html` and `app/index.html`. Edit the templates, not t
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The generator bundles JSZip 3.10.1 (MIT or GPLv3, used here under MIT) with its own
-notice kept in `generator/index.html`.
+notice kept in `generator/index.html`. The fonts (Instrument Sans, JetBrains Mono, Unbounded, Syne, Inter, IBM Plex Mono)
+are served from `fonts/` rather than a font service, so no third party sees visitors; they are under the SIL Open Font
+License 1.1, with each licence in `fonts/`.
