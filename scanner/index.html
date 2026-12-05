@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TangibleQR Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ECECEA;--panel:#F7F7F5;--ink:#151515;--muted:#6B6B66;--line:#D6D6D1;
+  --accent:#2E47D9;--accent-soft:#E3E7FB;--stage:#1A1A19;
+  --warn:#A86A00;--bad:#B3261E;--good:#2E7D4F;
+  --font-display:"Unbounded","Instrument Sans",system-ui,sans-serif;
+  --font-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#121212;--panel:#1B1B1B;--ink:#EDEDEA;--muted:#9A9A94;--line:#2E2E2C;--accent:#8DA0FF;--accent-soft:#232A4D;--stage:#0A0A0A;--warn:#E0A54A;--bad:#F08A80;--good:#7BC79A;color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#121212;--panel:#1B1B1B;--ink:#EDEDEA;--muted:#9A9A94;--line:#2E2E2C;--accent:#8DA0FF;--accent-soft:#232A4D;--stage:#0A0A0A;--warn:#E0A54A;--bad:#F08A80;--good:#7BC79A;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body);min-height:100vh}
+header{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font:500 17px/1.2 var(--font-display);margin:0}
+header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.wrap{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.viewer{position:relative;background:var(--stage);border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:70vh;width:100%}
+.viewer video,.viewer img,.viewer canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.viewer .hint{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;color:#EDEDEA;font-size:13px;background:linear-gradient(transparent,rgba(0,0,0,.65));text-align:center}
+.viewer .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#9A9A94;padding:24px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font:500 14px var(--font-body);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:9px 14px;cursor:pointer;position:relative;overflow:hidden}
+.btn:hover{border-color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#0D0F1F}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.primary{color:#0D0F1F}}
+.btn.small{padding:4px 9px;font-size:12px}
+.btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+button:focus-visible,.btn:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.status{font-size:13px;color:var(--muted);min-height:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.panel h2{font:600 11px var(--font-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0}
+.title{font:500 18px/1.3 var(--font-display);margin:0}
+.mode{font-size:14px}
+.people{display:flex;flex-direction:column;gap:8px}
+.person{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.person.absent{opacity:.55}
+.person .n{font-weight:500}
+.person .m{font:12px var(--font-mono);color:var(--muted)}
+.person audio{grid-column:1/-1;width:100%;height:36px}
+.badge{font:11px var(--font-mono);padding:2px 8px;border-radius:99px;white-space:nowrap}
+.badge.here{background:var(--accent-soft);color:var(--accent)}
+.badge.away{border:1px solid var(--line);color:var(--muted)}
+.order{font:12px var(--font-mono);color:var(--muted);width:22px;text-align:center}
+.note{font-size:12px;color:var(--muted);margin:0}
+.warn{font-size:13px;color:var(--warn);margin:0}
+.err{font-size:13px;color:var(--bad);margin:0}
+.ok{font-size:13px;color:var(--good);margin:0}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.dbg{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.dbg canvas{width:200px;height:auto;border-radius:6px;background:#000}
+.mono{font:12px var(--font-mono);color:var(--muted);white-space:pre-wrap;margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>TangibleQR Scanner</h1>
+  <p>Scan one memory card, or a stack of cards, to bring back the event and the voices of the people who are here.</p>
+</header>
+<div class="wrap">
+  <div class="viewer" id="viewer">
+    <video id="video" playsinline muted hidden></video>
+    <img id="photo" alt="Scanned photo" hidden>
+    <canvas id="overlay"></canvas>
+    <div class="empty" id="viewerEmpty">Place the card on a dark surface, then start the camera or take a photo.</div>
+    <div class="hint" id="hint" hidden>Fit the whole card in view. Dark surface underneath.</div>
+  </div>
+  <div class="row">
+    <button class="btn primary" id="camBtn">Start camera</button>
+    <button class="btn" id="torchBtn" hidden aria-pressed="false">Light</button>
+    <span class="btn" id="photoBtn">Take or choose a photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Take or choose a photo"></span>
+    <button class="btn" id="againBtn" hidden>Scan again</button>
+  </div>
+  <p class="note" id="secureNote" hidden>The live camera only opens on a secure (https) link. Taking a photo works anywhere and opens the camera on a phone.</p>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <section class="panel" id="result" hidden aria-live="polite"></section>
+
+  <section class="panel">
+    <h2>Archive</h2>
+    <p class="note" id="archInfo">Loading the archive.</p>
+    <div class="row">
+      <span class="btn small">Import archive JSON<input type="file" id="archIn" accept=".json,application/json" aria-label="Import archive JSON"></span>
+      <button class="btn small" id="archClear">Remove imported entries</button>
+    </div>
+    <p class="err" id="archErr"></p>
+    <p class="note">Cards are matched against the archive by redrawing each saved event with the generator and comparing shapes. Export the archive from the generator's Archive tab and import it here, or open this page from the same site as the generator.</p>
+  </section>
+
+  <details class="panel" id="dbgBox">
+    <summary>Scan details</summary>
+    <div class="dbg"><canvas id="dbgRect" width="240" height="240" aria-label="Straightened card"></canvas><pre class="mono" id="dbgText"></pre></div>
+  </details>
+</div>
+
+<script>
+"use strict";
+/* ======== BEGIN CORE: copied verbatim from generator/index.html (style, geometry, raster, scenes). Rebuild with tools/build.js ======== */
+/* ============================== style.js ============================== */
+const STYLE_DEF={
+  event:{key:"mcg-style",file:"event-style",defaults:{nodeRadius:0.45,bridgeMin:0.12,bridgeMax:0.28,diagonalFactor:0.84,smoothness:0.22,slotScale:1.15,idRatio:0.62,gridMargin:0.14,cardAspect:1},
+    meta:[["Shape","nodeRadius","Node radius","× spacing",0.15,0.5,0.01],["Shape","bridgeMin","Thinnest bridge","× spacing",0.03,0.3,0.01],["Shape","bridgeMax","Thickest bridge","× spacing",0.08,0.45,0.01],["Shape","diagonalFactor","Diagonal factor","×",0.5,1.2,0.01],["Shape","smoothness","Smoothness","× spacing",0,0.3,0.01],
+      ["Slot and ID","slotScale","Slot scale","× node radius",0.8,1.5,0.01],["Slot and ID","idRatio","ID size","× slot radius",0.3,0.9,0.01],["Layout","gridMargin","Grid margin","× card width",0.05,0.25,0.005],["Layout","cardAspect","Card aspect","height / width",1,1.6,0.01]]},
+  personal:{key:"mcg-style-personal",file:"personal-style",defaults:{nodeRadius:0.34,centerScale:1.61,bridgeMin:0.20,bridgeMax:0.21,diagonalFactor:1.11,smoothness:0.16,nameBallRange:0.14,gridMargin:0.16,cardAspect:1},
+    meta:[["Shape","nodeRadius","Outer ball radius","× spacing",0.12,0.45,0.01],["Shape","centerScale","Center ball","× outer ball",0.8,1.8,0.01],["Shape","bridgeMin","Consonant bridge","× spacing",0.03,0.3,0.01],["Shape","bridgeMax","Vowel bridge","× spacing",0.06,0.4,0.01],["Shape","diagonalFactor","Diagonal factor","×",0.5,1.2,0.01],["Shape","smoothness","Smoothness","× spacing",0,0.3,0.01],
+      ["Name","nameBallRange","Letter size range","± × outer ball",0,0.4,0.01],["Layout","gridMargin","Grid margin","× card width",0.05,0.3,0.005],["Layout","cardAspect","Card aspect","height / width",1,1.6,0.01]]}
+};
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+const keysOf=kind=>Object.keys(STYLE_DEF[kind].defaults);
+function validStyle(kind,o){return o&&typeof o==="object"&&keysOf(kind).every(k=>typeof o[k]==="number"&&isFinite(o[k]))}
+function pickStyle(kind,o){const s={};keysOf(kind).forEach(k=>s[k]=o[k]);return s}
+function loadStyle(kind){try{const o=JSON.parse(lsGet(STYLE_DEF[kind].key));if(validStyle(kind,o))return pickStyle(kind,o)}catch(e){}return {...STYLE_DEF[kind].defaults}}
+const ST={event:loadStyle("event"),personal:loadStyle("personal")};
+function wallOf(s){return s.nodeRadius*s.slotScale*(1-s.idRatio)}
+
+/* ============================== util ============================== */
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hs(str){let h=2166136261;for(const ch of String(str)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function smin(a,b,k){if(k<=1e-9)return a<b?a:b;const h=Math.max(k-Math.abs(a-b),0)/k;return (a<b?a:b)-h*h*k*0.25}
+const clamp01=v=>v<0?0:v>1?1:v;
+const PAL=[[83,74,183],[15,110,86],[216,90,48],[212,83,126],[24,95,165],[99,153,34],[186,117,23],[226,75,74],[95,94,90],[127,119,221]];
+const INK=[21,21,21],PAPER=[246,245,240];
+
+/* ============================== sdf.js (renderer, knows nothing about mapping) ============================== */
+/* scene = {grid, nodes:[{c,r,kind,s,owner}], caps:[{ax,ay,bx,by,v,dg,owner}], slots:[{c,r,owner,glyph:{nodes,caps}}]}
+   node kinds: "slot" (× slotScale), "center" (× centerScale), "outer" (× 1 + nameBallRange·s), anything else (× 1) */
+function mkPrim(ax,ay,bx,by,r,owner){const dx=bx-ax,dy=by-ay;return {ax,ay,bx,by,r,owner,dx,dy,l2:dx*dx+dy*dy,x0:Math.min(ax,bx),x1:Math.max(ax,bx),y0:Math.min(ay,by),y1:Math.max(ay,by)}}
+function primDist(p,x,y){let t=0;if(p.l2>0){t=((x-p.ax)*p.dx+(y-p.ay)*p.dy)/p.l2;t=t<0?0:t>1?1:t}const ex=p.ax+t*p.dx-x,ey=p.ay+t*p.dy-y;return Math.sqrt(ex*ex+ey*ey)-p.r}
+function radiusOf(n,st){return n.kind==="slot"?(st.slotScale||1):n.kind==="center"?(st.centerScale||1):n.kind==="outer"?1+(st.nameBallRange||0)*(n.s||0):1}
+function capWidth(c,st){return (st.bridgeMin+(st.bridgeMax-st.bridgeMin)*c.v)*(c.dg?st.diagonalFactor:1)}
+function bboxOf(prims){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of prims){x0=Math.min(x0,p.x0-p.r);y0=Math.min(y0,p.y0-p.r);x1=Math.max(x1,p.x1+p.r);y1=Math.max(y1,p.y1+p.r)}return {cx:(x0+x1)/2,cy:(y0+y1)/2}}
+function shiftPrims(prims,dx,dy){return prims.map(p=>mkPrim(p.ax+dx,p.ay+dy,p.bx+dx,p.by+dy,p.r,p.owner))}
+function compileGlyph(glyph,st){/* glyph on a 3x3 grid, spacing 1, centered on its bounding box */
+  let prims=[];
+  for(const n of glyph.nodes){const x=n.c-1,y=n.r-1,r=st.nodeRadius*radiusOf(n,st);prims.push(mkPrim(x,y,x,y,r,0))}
+  for(const c of glyph.caps)prims.push(mkPrim(c.ax-1,c.ay-1,c.bx-1,c.by-1,capWidth(c,st),0));
+  const bb=bboxOf(prims);prims=shiftPrims(prims,-bb.cx,-bb.cy);let B=0.5;
+  for(const p of prims)B=Math.max(B,Math.hypot(p.ax,p.ay)+p.r,Math.hypot(p.bx,p.by)+p.r);
+  return {prims,K:st.smoothness,B};
+}
+function compile(scene,st,idSt,noFab,marks){if(marks===undefined)marks=MARKS_ON;
+  const g=scene.grid,m=st.gridMargin,sp0=(1-2*m)/(g-1),H=st.cardAspect;
+  /* 2.0: machine-safe glyphs fix the glyph pitch in mm and size the slot balls to fit it */
+  const fab=(!noFab&&FAB.on&&g===5&&(scene.slots||[]).length)?fabLayout(scene,idSt,sp0):null;
+  const sp=marks?sp0*markFit(st,g,H,sp0,fab?fab.Rs:0):sp0,ox=(1-(g-1)*sp)/2,oy=(H-(g-1)*sp)/2;
+  let P=(c,r)=>[ox+c*sp,oy+r*sp];
+  const stE=fab?{...st,slotScale:fab.Rs/(st.nodeRadius*sp)}:st;
+  const R=st.nodeRadius*sp,K=st.smoothness*sp;let prims=[];
+  for(const n of scene.nodes){const [x,y]=P(n.c,n.r);prims.push(mkPrim(x,y,x,y,R*radiusOf(n,stE),n.owner))}
+  for(const c of scene.caps){const [ax,ay]=P(c.ax,c.ay),[bx,by]=P(c.bx,c.by);prims.push(mkPrim(ax,ay,bx,by,sp*capWidth(c,st),c.owner))}
+  if(scene.center==="bbox"&&prims.length){const bb=bboxOf(prims),dx=0.5-bb.cx,dy=H/2-bb.cy;prims=shiftPrims(prims,dx,dy);const P0=P;P=(c,r)=>{const q=P0(c,r);return [q[0]+dx,q[1]+dy]}}
+  const ids=(scene.slots||[]).map((s,i)=>{const [x,y]=P(s.c,s.r);
+    if(fab){const gl=fab.glyphs[i];return {x,y,S:gl.B*fab.uCard,sc:fab.uCard,prims:gl.prims,K:gl.K,owner:s.owner}}
+    const S=R*(st.slotScale||1)*(st.idRatio||0.6);const gl=compileGlyph(s.glyph,idSt);return {x,y,S,sc:S/gl.B,prims:gl.prims,K:gl.K,owner:s.owner}});
+  return {prims,ids,K,H,P,sp,R,fab,marks:!!marks};
+}
+function idField(d,x,y){const lx=(x-d.x)/d.sc,ly=(y-d.y)/d.sc;let f=1e9;for(const p of d.prims)f=smin(f,primDist(p,lx,ly),d.K);return f*d.sc}
+function patternField(comp,x,y){let f=1e9;for(const p of comp.prims)f=smin(f,primDist(p,x,y),comp.K);return f}
+function idsField(ids,x,y){let f=1e9;for(const d of ids){const dx=x-d.x,dy=y-d.y;if(dx*dx+dy*dy>d.S*d.S*1.5)continue;const v=idField(d,x,y);if(v<f)f=v}return f}
+
+/* view = {printed:Set, holes:Set}, mode: "preview" (card paper, holes cut) | "export" (transparent, ink + white IDs) */
+function rasterRows(comp,W,Hp,opt,D,tr0,tr1){
+  const T=16,u=1/W,K=comp.K,prims=comp.prims,discs=opt.view.discs||null,ids=discs?comp.ids.filter(d=>opt.view.printed.has(d.owner)):comp.ids,ntx=Math.ceil(W/T);
+  const holes=opt.view.holes,colorBy=opt.colorBy,preview=opt.mode==="preview";
+  const cr=0.035,hw=0.5,hh=comp.H/2;
+  for(let ty=tr0;ty<tr1;ty++)for(let tx=0;tx<ntx;tx++){
+    const px0=tx*T,px1=Math.min(W,px0+T),py0=ty*T,py1=Math.min(Hp,py0+T);
+    const x0=(px0-1)*u,x1=(px1+1)*u,y0=(py0-1)*u,y1=(py1+1)*u;
+    let ub=1e9,minlb=1e9;const lbs=new Float64Array(prims.length);
+    for(let i=0;i<prims.length;i++){const p=prims[i];
+      const gx=p.x0>x1?p.x0-x1:x0>p.x1?x0-p.x1:0,gy=p.y0>y1?p.y0-y1:y0>p.y1?y0-p.y1:0;const lb=Math.sqrt(gx*gx+gy*gy)-p.r;lbs[i]=lb;if(lb<minlb)minlb=lb;
+      const u1=Math.max(primDist(p,x0,y0),primDist(p,x1,y0),primDist(p,x0,y1),primDist(p,x1,y1));if(u1<ub)ub=u1}
+    const keep=[];for(let i=0;i<prims.length;i++)if(lbs[i]<=ub+K)keep.push(prims[i]);
+    const outside=(minlb-K*0.25*Math.max(1,keep.length))>2*u;
+    const dk=discs?discs.filter(c=>c.x+c.r>x0&&c.x-c.r<x1&&c.y+c.r>y0&&c.y-c.r<y1):[];
+    const idk=[];for(const d of ids){const gx=d.x<x0?x0-d.x:d.x>x1?d.x-x1:0,gy=d.y<y0?y0-d.y:d.y>y1?d.y-y1:0;if(gx*gx+gy*gy<=d.S*d.S*1.5)idk.push(d)}
+    /* field on the tile plus a 1px border, so each pixel's gradient can normalize its anti-aliasing */
+    const tw=px1-px0+2,th=py1-py0+2;let fv=null,ow=null;
+    if(!outside){fv=new Float64Array(tw*th);if(colorBy)ow=new Int16Array(tw*th);
+      for(let j=0;j<th;j++){const y=(py0-1+j+0.5)*u;for(let i=0;i<tw;i++){const x=(px0-1+i+0.5)*u;let f=1e9,bd=1e9,o=-1;
+        for(const p of keep){const dd=primDist(p,x,y);f=smin(f,dd,K);if(colorBy&&dd<bd){bd=dd;o=p.owner}}fv[j*tw+i]=f;if(ow)ow[j*tw+i]=o}}}
+    for(let py=py0;py<py1;py++){const y=(py+0.5)*u;for(let px=px0;px<px1;px++){const x=(px+0.5)*u;
+      let aInk=0,owner=-1;
+      if(!outside){const li=px-px0+1,lj=py-py0+1,k=lj*tw+li,f=fv[k];
+        const gx=(fv[k+1]-fv[k-1])*0.5,gy=(fv[k+tw]-fv[k-tw])*0.5;let g=Math.sqrt(gx*gx+gy*gy);if(!(g>u*0.05))g=u;
+        aInk=clamp01(0.5-f/g);if(ow)owner=ow[k]}
+      let aId=0,io=-1;
+      if(aInk>0)for(const d of idk){const dx=x-d.x,dy=y-d.y;if(dx*dx+dy*dy>d.S*d.S*1.5)continue;const a=clamp01(0.5-idField(d,x,y)/u);if(a>aId){aId=a;io=d.owner}}
+      const isHole=io>=0&&holes.has(io);const i=(py*W+px)*4;
+      let aD=0;for(const c of dk){const a=clamp01(0.5-(Math.hypot(x-c.x,y-c.y)-c.r)/u);if(a>aD)aD=a}
+      let inkA=aInk*(1-aId),C=colorBy&&owner>=0?PAL[owner%PAL.length]:INK;
+      if(comp.marks&&(x<0.15||x>0.85)&&(y<0.15||y>comp.H-0.15)){const aM=clamp01(0.5-markField(x,y,comp.H)/u);if(aM>inkA){inkA=aM;C=INK}}
+      if(preview){
+        const qx=Math.abs(x-hw)-(hw-cr),qy=Math.abs(y-hh)-(hh-cr);const ox=Math.max(qx,0),oy=Math.max(qy,0);
+        const aC=clamp01(0.5-(Math.sqrt(ox*ox+oy*oy)+Math.min(Math.max(qx,qy),0)-cr)/u);
+        D[i]=PAPER[0]*(1-inkA)+C[0]*inkA;D[i+1]=PAPER[1]*(1-inkA)+C[1]*inkA;D[i+2]=PAPER[2]*(1-inkA)+C[2]*inkA;
+        D[i+3]=255*aC*(1-(isHole?aId*aInk:0))*(1-aD);
+      }else{
+        const wA=isHole?0:aId*aInk,al=inkA+wA;
+        if(al>0&&aD<1){D[i]=(C[0]*inkA+255*wA)/al;D[i+1]=(C[1]*inkA+255*wA)/al;D[i+2]=(C[2]*inkA+255*wA)/al;D[i+3]=255*al*(1-aD)}
+      }
+    }}
+  }
+}
+function rasterSync(comp,W,opt){const Hp=Math.round(W*comp.H);const img=new ImageData(W,Hp);rasterRows(comp,W,Hp,opt,img.data,0,Math.ceil(Hp/16));return img}
+async function rasterAsync(comp,W,opt,onProgress){const Hp=Math.round(W*comp.H);const img=new ImageData(W,Hp);const rows=Math.ceil(Hp/16);let r=0;
+  while(r<rows){const t0=performance.now();while(r<rows&&performance.now()-t0<30){rasterRows(comp,W,Hp,opt,img.data,r,r+1);r++}onProgress&&onProgress(r/rows);await new Promise(res=>setTimeout(res,0))}return img}
+
+/* marching squares → closed loops (card units). inside = F < 0 */
+function contours(F,H,N){
+  const M=Math.round(N*H),step=1/N,v=new Float64Array((N+1)*(M+1));
+  for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){v[j*(N+1)+i]=(i===0||j===0||i===N||j===M)?1:F(i*step,j*step)}
+  const val=(i,j)=>v[j*(N+1)+i];const pts=new Map(),adj=new Map();
+  const hId=(i,j)=>j*N+i,vOff=(M+1)*N,vId=(i,j)=>vOff+j*(N+1)+i;
+  function pt(id,ax,ay,av,bx,by,bv){if(!pts.has(id)){const t=av/(av-bv);pts.set(id,[(ax+(bx-ax)*t)*step,(ay+(by-ay)*t)*step])}return id}
+  const link=(a,b)=>{if(!adj.has(a))adj.set(a,[]);if(!adj.has(b))adj.set(b,[]);adj.get(a).push(b);adj.get(b).push(a)};
+  const TBL=[[],[[3,0]],[[0,1]],[[3,1]],[[1,2]],[[3,0],[1,2]],[[0,2]],[[3,2]],[[2,3]],[[2,0]],[[0,1],[2,3]],[[2,1]],[[1,3]],[[1,0]],[[0,3]],[]];
+  for(let j=0;j<M;j++)for(let i=0;i<N;i++){
+    const tl=val(i,j),tr=val(i+1,j),br=val(i+1,j+1),bl=val(i,j+1);
+    const c=(tl<0?1:0)|(tr<0?2:0)|(br<0?4:0)|(bl<0?8:0);if(c===0||c===15)continue;
+    const E=e=>e===0?pt(hId(i,j),i,j,tl,i+1,j,tr):e===1?pt(vId(i+1,j),i+1,j,tr,i+1,j+1,br):e===2?pt(hId(i,j+1),i,j+1,bl,i+1,j+1,br):pt(vId(i,j),i,j,tl,i,j+1,bl);
+    for(const [a,b] of TBL[c])link(E(a),E(b));
+  }
+  const seen=new Set(),loops=[];
+  for(const start of adj.keys()){if(seen.has(start))continue;const loop=[];let prev=-1,cur=start;
+    while(cur!==undefined&&!seen.has(cur)){seen.add(cur);loop.push(pts.get(cur));const nb=adj.get(cur);const nx=nb[0]!==prev?nb[0]:nb[1];prev=cur;cur=nx}
+    if(loop.length>2)loops.push(loop)}
+  return loops;
+}
+function loopsToD(loops,scale){let d="";for(const L of loops){let last=null;let s="";for(const p of L){const x=+(p[0]*scale).toFixed(3),y=+(p[1]*scale).toFixed(3);if(last&&Math.abs(last[0]-x)<0.02&&Math.abs(last[1]-y)<0.02)continue;s+=(s?"L":"M")+x+" "+y;last=[x,y]}d+=s+"Z"}return d}
+function buildSVG(comp,view,widthMM){
+  const N=900;
+  const ink=(x,y)=>{const f=Math.max(patternField(comp,x,y),-idsField(comp.ids,x,y));return comp.marks?Math.min(f,markField(x,y,comp.H)):f};
+  const holeIds=comp.ids.filter(d=>view.holes.has(d.owner));
+  const cut=(x,y)=>Math.max(idsField(holeIds,x,y),patternField(comp,x,y));
+  const s=widthMM,h=+(comp.H*s).toFixed(3);
+  const inkD=loopsToD(contours(ink,comp.H,N),s);
+  let cutD=holeIds.length?loopsToD(contours(cut,comp.H,N),s):"";
+  if(view.discs&&view.discs.length){cutD+=view.discs.map(c=>{const r=c.r*s,x=c.x*s,y=c.y*s;return "M"+(x-r).toFixed(3)+" "+y.toFixed(3)+"a"+r.toFixed(3)+" "+r.toFixed(3)+" 0 1 0 "+(2*r).toFixed(3)+" 0a"+r.toFixed(3)+" "+r.toFixed(3)+" 0 1 0 "+(-2*r).toFixed(3)+" 0Z"}).join("")}
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="'+s+'mm" height="'+h+'mm" viewBox="0 0 '+s+' '+h+'">\n'+
+    '<g id="card-outline" fill="none" stroke="#2E47D9" stroke-width="0.1"><rect x="0" y="0" width="'+s+'" height="'+h+'" rx="'+(0.035*s).toFixed(3)+'"/></g>\n'+
+    '<g id="print"><path fill="#000000" fill-rule="evenodd" d="'+inkD+'"/></g>\n'+
+    (cutD?'<g id="cut" fill="none" stroke="#FF0000" stroke-width="0.1"><path d="'+cutD+'"/></g>\n':'')+'</svg>\n';
+}
+
+/* ============================== personal.js (data → scene) ============================== */
+/* Registration number → which of the 8 outer nodes exist (2–4 nodes, simplest first). Name → per-spoke width and node size. */
+const OUT=[[1,0],[2,0],[2,1],[2,2],[1,2],[0,2],[0,1],[0,0]];
+const OUT_NAMES=["N","NE","E","SE","S","SW","W","NW"];
+const CODES=(()=>{const a=[];const pc=m=>{let c=0;while(m){c+=m&1;m>>=1}return c};for(let k=2;k<=4;k++)for(let m=1;m<256;m++)if(pc(m)===k)a.push(m);return a})();
+const MAX_REG=CODES.length;
+const VOWELS="aeiou";
+function personalScene(inp){
+  const reg=Math.min(MAX_REG,Math.max(1,Math.round(+inp.reg||1))),code=CODES[reg-1];
+  const letters=String(inp.name||"").toLowerCase().replace(/[^a-z]/g,"");
+  const nodes=[{c:1,r:1,kind:"center",owner:0}],caps=[],spokes=[];let k=0;
+  for(let i=0;i<8;i++)if((code>>i)&1){const [c,r]=OUT[i];const ch=letters?letters[k%letters.length]:"";
+    const v=ch?(VOWELS.includes(ch)?1:0):0.5,s=ch?((ch.charCodeAt(0)-97)/25)*2-1:0;
+    nodes.push({c,r,kind:"outer",s,owner:0});caps.push({ax:1,ay:1,bx:c,by:r,v,owner:0,dg:c!==1&&r!==1});
+    spokes.push({dir:OUT_NAMES[i],letter:ch||"–",thick:v===1});k++}
+  return {grid:3,center:"bbox",nodes,caps,slots:[],reg,code,spokes,
+    info:"ID #"+reg+" · "+spokes.length+" nodes ("+spokes.map(s=>s.dir).join(", ")+")"+(letters?" · "+spokes.map(s=>s.letter.toUpperCase()+(s.thick?" thick":" thin")).join(", "):"")};
+}
+function glyphFor(person){const s=personalScene({reg:person.reg,name:person.name});return {nodes:s.nodes,caps:s.caps}}
+
+/* ============================== event.js (data → scene) ============================== */
+const RING=[[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],[3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1],[0,0],[1,0]];
+const cheb=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+function simVoice(name,i,regen){const R=rng(hs("voice|"+name+"|"+i+"|"+regen));const dur=10+Math.floor(R()*171);const env=[];for(let j=0;j<8;j++)env.push(+R().toFixed(3));return {dur,env}}
+function routePts(A,B,blocked){const pts=[[A[0],A[1]]];let cx=A[0],cy=A[1],g=0;
+  while((cx!==B[0]||cy!==B[1])&&g++<12){const sx=Math.sign(B[0]-cx),sy=Math.sign(B[1]-cy);const opts=[[sx,sy],[sx,0],[0,sy]].filter(v=>v[0]||v[1]);
+    let pick=opts[0];for(const v of opts){const nx=cx+v[0],ny=cy+v[1];if((nx===B[0]&&ny===B[1])||!blocked.has(nx+","+ny)){pick=v;break}}cx+=pick[0];cy+=pick[1];pts.push([cx,cy])}return pts}
+function nm(people,i){return people[i]&&people[i].name?people[i].name:"P"+(i+1)}
+function eventScene(inp){
+  const L=inp.layers,people=inp.people,n=people.length;
+  const tv=inp.time||"00:00",dv=inp.date||"";const tp=tv.split(":").map(Number);const hh=tp[0]||0,mm=tp[1]||0;
+  const stamp=RING[Math.round(((hh%12)+mm/60)/12*16)%16],stampK=stamp.join(",");
+  const R=rng(hs(dv+"|"+tv));const cand=[];for(let r=0;r<5;r++)for(let c=0;c<5;c++)if(c+","+r!==stampK)cand.push([c,r]);
+  for(let i=cand.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[cand[i],cand[j]]=[cand[j],cand[i]]}
+  const cells=[];for(const gap of [2,1]){for(const p of cand){if(cells.length>=n)break;if(cells.some(s=>s[0]===p[0]&&s[1]===p[1]))continue;if(cells.every(s=>cheb(s,p)>=gap))cells.push(p)}if(cells.length>=n)break}
+  const blocked=new Set(cells.map(p=>p.join(",")));blocked.add(stampK);
+  const nodes=new Map(),caps=[],slots=[];
+  const addN=(c,r,owner,kind)=>{const k=c+","+r;if(!nodes.has(k))nodes.set(k,{c,r,owner,kind})};
+  if(L.slot)cells.forEach(([c,r],i)=>{addN(c,r,i,"slot");slots.push({c,r,owner:i,glyph:glyphFor(people[i])})});
+  let mode="";
+  if(L.path&&cells.length>=2){
+    const segs=[];for(let i=0;i<cells.length-1;i++)segs.push({pts:routePts(cells[i],cells[i+1],blocked),a:i,b:-1});
+    const last=cells.length-1;
+    if(cells.length>=3){const lp=routePts(cells[last],cells[0],blocked);if(lp.length-1<=3){segs.push({pts:lp,a:last,b:-1});mode="Closed loop back to "+nm(people,0)+" ("+(lp.length-1)+" steps)."}else{segs[segs.length-1].b=last;mode="Loop would take "+(lp.length-1)+" steps, so the last segment is split between "+nm(people,last-1)+" and "+nm(people,last)+"."}}
+    else{segs[0].b=1;mode="Two people: the segment is split half and half."}
+    const vOf=(ow,t)=>{if(!L.voice)return 0.5;const p=people[ow];const ln=clamp01((p.dur-10)/170);const e=p.env[Math.min(7,Math.floor(t*8))]||0;return 0.5*ln+0.5*e};
+    for(const s of segs){const m=s.pts.length-1,half=s.b>=0?m/2:m;
+      for(let j=0;j<m;j++){const p=s.pts[j],q=s.pts[j+1];if(j>0)addN(p[0],p[1],s.a,"path");
+        const pieces=[];if(s.b<0||j+1<=half)pieces.push([0,1,s.a]);else if(j>=half)pieces.push([0,1,s.b]);else{const f=half-j;pieces.push([0,f,s.a]);pieces.push([f,1,s.b])}
+        for(const [u0,u1,ow] of pieces){const um=j+(u0+u1)/2;const t=ow===s.a?um/half:(um-half)/(m-half);
+          caps.push({ax:p[0]+(q[0]-p[0])*u0,ay:p[1]+(q[1]-p[1])*u0,bx:p[0]+(q[0]-p[0])*u1,by:p[1]+(q[1]-p[1])*u1,owner:ow,v:vOf(ow,Math.max(0,Math.min(0.999,t))),dg:p[0]!==q[0]&&p[1]!==q[1]})}}}
+  }
+  if(L.stamp)addN(stamp[0],stamp[1],-1,"stamp");
+  const info=(L.stamp?"Time ball at the "+((hh%12)||12)+":"+String(mm).padStart(2,"0")+" position. ":"")+(mode?mode+" ":"")+"Seats seeded by "+dv+" "+tv+".";
+  return {grid:5,nodes:[...nodes.values()],caps,slots,info};
+}
+
+/* ============================== test glyphs ============================== */
+function testScene(edges,slotList){const nodes=new Map(),caps=[];const isS=new Set(slotList.map(p=>p.join(",")));
+  for(const e of edges){[[e[0],e[1]],[e[2],e[3]]].forEach(([c,r])=>{const k=c+","+r;if(!nodes.has(k))nodes.set(k,{c,r,kind:isS.has(k)?"slot":"node",owner:0})});
+    caps.push({ax:e[0],ay:e[1],bx:e[2],by:e[3],v:e.length>4?e[4]:0.5,owner:0,dg:e[0]!==e[2]&&e[1]!==e[3]})}
+  return {grid:5,nodes:[...nodes.values()],caps,slots:slotList.map((p,i)=>({c:p[0],r:p[1],owner:i,glyph:glyphFor({reg:[5,40,110][i],name:["Ana","Ben","Chen"][i]})}))}}
+const TESTS=[
+  ["Ring and counter",testScene([[0,0,1,1],[2,0,1,1],[2,0,3,1],[4,0,3,1],[0,2,1,1],[0,2,1,3],[4,2,3,1],[4,2,3,3],[0,4,1,3],[2,4,1,3],[2,4,3,3],[4,4,3,3]],[])],
+  ["Path and ends",testScene([[0,0,1,1],[1,1,2,1],[2,1,3,0],[3,0,4,0],[1,1,1,2],[1,2,1,3],[1,3,0,4],[2,1,2,2],[2,2,3,3],[3,3,4,4],[3,3,3,4],[2,2,3,2],[3,2,4,1]],[])],
+  ["Slots and voice path",testScene([[1,1,2,2,0],[2,2,3,3,1],[3,3,3,2,0.2],[3,2,3,1,0.8],[3,1,2,0,1],[2,0,1,1,0.4]],[[1,1],[3,3],[3,1]])]
+];
+const PERSONAL_SAMPLES=[[1,"Ana"],[12,"Ben"],[29,"Chen"],[60,"Dara"],[100,"Eli"],[154,"Fumiko"]];
+
+/* ============================== machine + fab, pure parts (2.0): shared with the scanner ============================== */
+const MACHINE_META=[
+  ["Profile","version","Profile version","label","text"],
+  ["Printer","printDots","Print width","dots","num",64,832,8],
+  ["Printer","dotsPerMM","Dots per mm","203 dpi = 8","num",4,16,1],
+  ["Printer","headerMM","Header bar height","mm","num",1,8,0.5],
+  ["Printer","tearMargin","Tear margin","mm","num",0,40,1],
+  ["Punch","hole1","Head 1 hole","mm","num",0.8,3,0.1],
+  ["Punch","holeCenter","Centre hole, head 2 (reserved)","mm","num",1,4,0.1],
+  ["Punch","head2Installed","Head 2 installed","","bool"],
+  ["Punch","headOffset","Head 2 offset from head 1","mm","num",0,60,0.5],
+  ["Punch","xMin","Carriage range, start","mm","num",0,20,0.5],
+  ["Punch","xMax","Carriage range, end","mm","num",20,120,0.5],
+  ["Rules","minBridge","Paper bridge between holes","mm, at least","num",0.4,3,0.05],
+  ["Rules","minMargin","White margin around a hole","mm, at least","num",0.1,1.5,0.05],
+  ["Rules","tearClear","Hole to tear line","mm, at least","num",0,10,0.5],
+  ["Rules","slotWall","Black wall around a glyph","mm","num",0.3,3,0.1],
+  ["Alignment","alignHoles","Alignment holes on every card","punched by head 1 (open decision)","bool"],
+  ["Alignment","alignSpacing","Alignment hole spacing","mm","num",10,46,1],
+  ["Calibration","x0","X0: carriage mm at image column 0","from test 7","num",-20,40,0.05],
+  ["Calibration","dPunchMinusIr","D_PUNCH − D_IR","mm, from test 7","num",-20,40,0.05],
+  ["Calibration","feedSpeed","Paper feed speed","mm/s, measured","num",1,200,1],
+  ["Calibration","punchTime","Time per hole","s, measured","num",0.2,5,0.1]
+];
+const MACHINE_DEFAULTS={version:"2026-11-24b",printDots:384,dotsPerMM:8,headerMM:3,tearMargin:15,hole1:1.5,holeCenter:2.0,head2Installed:false,headOffset:20,xMin:2.5,xMax:60,
+  minBridge:1.0,minMargin:0.5,tearClear:3,slotWall:0.9,alignHoles:true,alignSpacing:40,x0:6,dPunchMinusIr:6,feedSpeed:40,punchTime:1.2};
+function cleanMachine(o){const m={...MACHINE_DEFAULTS};if(!o||typeof o!=="object")return m;
+  for(const [, key,, , type,min,max] of MACHINE_META){const v=o[key];
+    if(type==="num"&&typeof v==="number"&&isFinite(v))m[key]=Math.min(max,Math.max(min,v));
+    else if(type==="bool"&&typeof v==="boolean")m[key]=v;
+    else if(type==="text"&&typeof v==="string")m[key]=v.slice(0,40)}
+  return m}
+/* 2026-11-24b: head 1 hole default 1.2 -> 1.5 mm (the punch set has 1.0 and 1.5 mm). A profile saved under the old default moves to 1.5. */
+function migrateMachine(o){if(o&&typeof o==="object"&&o.hole1===1.2&&(o.version===undefined||o.version==="2026-11-24a"))return {...o,hole1:1.5,version:"2026-11-24b"};return o}
+const printW=()=>MC.printDots/MC.dotsPerMM;
+const FAB_DEFAULTS={on:true,gap:0.2,contrast:1.6,nameMax:0.10,fidelity:1,auto:true,stage:"tests"};
+function cleanFab(o){const f={...FAB_DEFAULTS};if(!o||typeof o!=="object")return f;
+  if(typeof o.on==="boolean")f.on=o.on;if(typeof o.auto==="boolean")f.auto=o.auto;
+  const num=(k,lo,hi)=>{if(typeof o[k]==="number"&&isFinite(o[k]))f[k]=Math.min(hi,Math.max(lo,o[k]))};
+  num("gap",0,0.4);num("contrast",1,2);num("fidelity",0,1);if(o.stage==="bench")f.stage="bench";return f}
+function fabFloors(){return {outer:MC.hole1+2*MC.minMargin,center:MC.holeCenter+2*MC.minMargin}}
+function compileGlyphFab(glyph,ps,uMM){
+  const fl=fabFloors();let prims=[],raised=0,nodes=0;
+  for(const n of glyph.nodes){const x=n.c-1,y=n.r-1;let r0,floor;
+    if(n.kind==="center"){r0=ps.nodeRadius*(ps.centerScale||1);floor=fl.center/2/uMM}
+    else{const t=((n.s||0)+1)/2;r0=ps.nodeRadius*(1+FAB.nameMax*t);floor=fl.outer/2/uMM}
+    const r=Math.max(r0,floor);if(r>r0+1e-9)raised++;nodes++;prims.push(mkPrim(x,y,x,y,r,0))}
+  const wbar=(ps.bridgeMin+ps.bridgeMax)/2,k=FAB.contrast;
+  for(const c of glyph.caps){let w=c.v===1?wbar*2*k/(1+k):c.v===0?wbar*2/(1+k):wbar;if(c.dg)w*=ps.diagonalFactor;prims.push(mkPrim(c.ax-1,c.ay-1,c.bx-1,c.by-1,w,0))}
+  const bb=bboxOf(prims);prims=shiftPrims(prims,-bb.cx,-bb.cy);let B=0.5;
+  for(const p of prims)B=Math.max(B,Math.hypot(p.ax,p.ay)+p.r,Math.hypot(p.bx,p.by)+p.r);
+  return {prims,K:ps.smoothness,B,raised,nodes}}
+function fabPitch(ps){const h=MC.hole1,b=MC.minBridge,g=FAB.gap,fl=fabFloors().outer;
+  const rMax=ps.nodeRadius*(1+FAB.nameMax),rMin=ps.nodeRadius;
+  const parts={bridge:h+b,centre:(MC.holeCenter+h)/2+b,gap:Math.max(g+fl,rMax*2<1?g/(1-2*rMax):0)};
+  const uMin=Math.max(parts.bridge,parts.centre,parts.gap);const uFull=Math.max(uMin,fl/(2*rMin));
+  const rule=uMin===parts.centre?"reserved centre hole":uMin===parts.bridge?"paper bridge":"ball gap";
+  return {uMin,uFull,rule}}
+function fabLayout(scene,ps,spCard){const W=printW();const {uMin,uFull,rule}=fabPitch(ps);
+  const build=u=>{const glyphs=scene.slots.map(s=>compileGlyphFab(s.glyph,ps,u));const Bmax=Math.max(...glyphs.map(q=>q.B));
+    const RsMM=Bmax*u+MC.slotWall;return {u,glyphs,RsMM,width:4*spCard*W+2*RsMM}};
+  let f=FAB.fidelity;
+  if(FAB.auto){const ok=x=>build(uMin+x*(uFull-uMin)).width<=W-2;
+    if(ok(1))f=1;else if(!ok(0))f=0;else{let lo=0,hi=1;for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(ok(mid))lo=mid;else hi=mid}f=lo}}
+  const L=build(uMin+f*(uFull-uMin));
+  return {...L,fidelity:f,uMin,uFull,rule,W,uCard:L.u/W,Rs:L.RsMM/W}}
+function alignHoles(W){if(!MC.alignHoles)return [];const y=MC.headerMM+1+MC.hole1/2;return [{x:W/2-MC.alignSpacing/2,y},{x:W/2+MC.alignSpacing/2,y}]}
+function contentTop(){return MC.headerMM+(MC.alignHoles?MC.hole1+2:0)+2}
+function glyphNodes(scene,comp){return comp.ids.map((d,i)=>{const n=scene.slots[i].glyph.nodes.length;
+  return {owner:d.owner,nodes:d.prims.slice(0,n).map((p,k)=>({x:d.x+p.ax*d.sc,y:d.y+p.ay*d.sc,r:p.r*d.sc,center:k===0}))}})}
+let MC=cleanMachine(null),FAB=cleanFab(null);
+/* ============================== corner marks (scanning) ============================== */
+/* A dot in each corner of the pattern square and a ring at the top-left, so a phone finds the card and which way up it is.
+   Card units: the pattern square is 1 wide. The grid shrinks just enough to keep clear of them. */
+const MARK={inset:0.055,r:0.02,ro:0.026,ri:0.013,gap:0.02};
+let MARKS_ON=true;
+function markCenters(H){const a=MARK.inset;return [[a,a],[1-a,a],[1-a,H-a],[a,H-a]]}
+function markField(x,y,H){let f=1e9;const C=markCenters(H);for(let k=0;k<4;k++){const d=Math.hypot(x-C[k][0],y-C[k][1]);const v=k===0?Math.max(d-MARK.ro,MARK.ri-d):d-MARK.r;if(v<f)f=v}return f}
+/* scale for the grid spacing so the corner balls clear the marks. Rs: machine-safe slot ball radius (card units, fixed), or 0 */
+function markFit(st,g,H,sp,Rs){const big=Math.max(1,st.slotScale||1,1+(st.nameBallRange||0)),need=MARK.ro+MARK.gap;let s=1;
+  for(let it=0;it<60;it++){const S=sp*s,ox=(1-(g-1)*S)/2,oy=(H-(g-1)*S)/2;if(Math.hypot(ox-MARK.inset,oy-MARK.inset)-Math.max(st.nodeRadius*S*big,Rs||0)>=need)break;s*=0.99}return s}
+/* ======== END CORE ======== */
+
+/* ============================== scanner ============================== */
+const $=id=>document.getElementById(id);
+/*@@ENGINE-BEGIN@@ the reader itself, shared with the TangibleQR app (tools/build.js copies this part) */
+const ARCH={info:t=>{}};
+const MATCH_W=96,FINE_W=192,HI_W=480,DETECT_MAX=640;
+const ARCH_SCAN_KEY="tqr-scanner-archive";
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+/* ---------- image helpers ---------- */
+function grayOf(data,n){const g=new Float32Array(n);for(let i=0,j=0;i<n;i++,j+=4)g[i]=(0.299*data[j]+0.587*data[j+1]+0.114*data[j+2])/255;return g}
+function otsu(vals,mask){const hist=new Float64Array(256);let n=0;
+  for(let i=0;i<vals.length;i++){if(mask&&!mask[i])continue;let b=vals[i]*255|0;b=b<0?0:b>255?255:b;hist[b]++;n++}
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=-1,t=128;
+  for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;t=i}}
+  return (t+0.5)/255}
+/* Local light levels, after jsQR's block binarizer: each block that holds both ink and paper gives its own ink and paper
+   brightness; plain blocks borrow from their neighbours. Shadows and uneven light then don't flip paper into "dark". */
+function localLevels(img,W,H,bs,mask){
+  const bx=Math.max(1,Math.ceil(W/bs)),by=Math.max(1,Math.ceil(H/bs)),nb=bx*by,NB=32;
+  const pct=(h,n,q)=>{let c=0;for(let i=0;i<h.length;i++){c+=h[i];if(c>=q*n)return (i+0.5)/h.length}return 1};
+  const gh=new Float64Array(64);let gn=0;for(let i=0;i<img.length;i++){if(mask&&!mask[i])continue;gh[Math.min(63,Math.max(0,img[i]*64|0))]++;gn++}
+  const gLo=pct(gh,gn,0.05),gHi=pct(gh,gn,0.95),minR=Math.max(0.06,0.3*(gHi-gLo));
+  const ink=new Float32Array(nb).fill(NaN),pap=new Float32Array(nb).fill(NaN),mean=new Float32Array(nb).fill(NaN),h=new Float64Array(NB);
+  for(let b=0;b<nb;b++){const X0=(b%bx)*bs,Y0=((b/bx)|0)*bs,X1=Math.min(W,X0+bs),Y1=Math.min(H,Y0+bs);h.fill(0);let n=0,s=0;
+    for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;if(mask&&!mask[i])continue;const v=img[i];h[Math.min(NB-1,Math.max(0,v*NB|0))]++;n++;s+=v}
+    if(n<(X1-X0)*(Y1-Y0)*0.25)continue;mean[b]=s/n;const lo=pct(h,n,0.1),hi=pct(h,n,0.9);
+    /* ink is about a tenth as bright as paper; a shadow only dims paper by half or so. A block whose dark side is still fairly bright is a shadow edge, not ink */
+    if(hi-lo<minR||lo>0.33*hi+0.02)continue;
+    const t=(lo+hi)/2;let si=0,ni=0,sp=0,np=0;
+    for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;if(mask&&!mask[i])continue;const v=img[i];if(v<t){si+=v;ni++}else{sp+=v;np++}}
+    if(ni&&np){ink[b]=si/ni;pap[b]=sp/np}}
+  const fill=(F,dflt)=>{for(let it=0;it<bx+by;it++){let miss=0;const N=F.slice();
+      for(let b=0;b<nb;b++){if(!isNaN(F[b]))continue;const x=b%bx,y=(b/bx)|0;let s=0,c=0;
+        for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=bx||yy>=by)continue;const v=F[yy*bx+xx];if(!isNaN(v)){s+=v;c++}}
+        if(c)N[b]=s/c;else miss++}
+      F.set(N);if(!miss)break}
+    for(let b=0;b<nb;b++)if(isNaN(F[b]))F[b]=dflt};
+  const mixed=ink.map(v=>isNaN(v)?0:1);fill(ink,gLo);fill(pap,gHi);
+  for(let b=0;b<nb;b++){if(mixed[b]||isNaN(mean[b]))continue;const m=Math.max(0.02,mean[b]),dp=Math.abs(Math.log(m/Math.max(0.02,pap[b]))),di=Math.abs(Math.log(m/Math.max(0.02,ink[b])));if(dp<di)pap[b]=m;else ink[b]=m}
+  const smooth=F=>{const o=new Float32Array(nb);for(let b=0;b<nb;b++){const x=b%bx,y=(b/bx)|0;let s=0,c=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=bx||yy>=by)continue;s+=F[yy*bx+xx];c++}o[b]=s/c}return o};
+  const I=smooth(ink),P=smooth(pap);
+  const at=(F,x,y)=>{let fx=x/bs-0.5,fy=y/bs-0.5;fx=Math.max(0,Math.min(bx-1,fx));fy=Math.max(0,Math.min(by-1,fy));const x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(bx-1,x0+1),y1=Math.min(by-1,y0+1),ax=fx-x0,ay=fy-y0;
+    return (F[y0*bx+x0]*(1-ax)+F[y0*bx+x1]*ax)*(1-ay)+(F[y1*bx+x0]*(1-ax)+F[y1*bx+x1]*ax)*ay};
+  return {ink:(x,y)=>at(I,x,y),paper:(x,y)=>at(P,x,y),gLo,gHi}}
+function downsample(g,w,h,f){if(f===1)return {g,w,h};const W=Math.floor(w/f),H=Math.floor(h/f),o=new Float32Array(W*H),k=f*f;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0;for(let j=0;j<f;j++){const r=(y*f+j)*w+x*f;for(let i=0;i<f;i++)s+=g[r+i]}o[y*W+x]=s/k}return {g:o,w:W,h:H}}
+
+/* ---------- card detection: bright paper on a darker surface ---------- */
+function detectCard(g,w,h){const r=detectCardBy(g,w,h,false);if(!r.fail)return r;const r2=detectCardBy(g,w,h,true);return r2.fail?r:r2}
+/* global: paper is brighter than the table. Threshold halfway between the table (the frame's border) and the paper's white.
+   Helps on a mid-grey table when the black pattern fills most of the card and local contrast can't tell paper from table */
+function detectCardBy(g,w,h,global){
+  const t=otsu(g),bin=new Uint8Array(w*h);
+  if(global){const bd=[];for(let x=0;x<w;x++){bd.push(g[x],g[(h-1)*w+x])}for(let y=0;y<h;y++){bd.push(g[y*w],g[y*w+w-1])}bd.sort((a,b)=>a-b);
+    const surf=bd[bd.length>>1],all=Array.from(g).sort((a,b)=>a-b),white=all[Math.floor(all.length*0.985)];if(white-surf<0.12)return {fail:"No card found."};
+    const th=(surf+white)/2;for(let i=0;i<w*h;i++)bin[i]=g[i]>th?1:0}
+  else{const lv=localLevels(g,w,h,Math.max(12,Math.round(Math.max(w,h)/40)));
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=lv.ink(x+0.5,y+0.5),b=lv.paper(x+0.5,y+0.5);bin[i]=b-a>0.05&&g[i]>(a+b)/2?1:0}}
+  const lab=new Int32Array(w*h),stack=new Int32Array(w*h);let cur=0,best=null;const comps=[];
+  for(let s=0;s<w*h;s++){if(!bin[s]||lab[s])continue;cur++;let sp=0,size=0,touch=0,sx=0,sy=0;stack[sp++]=s;lab[s]=cur;
+    while(sp){const p=stack[--sp];size++;const x=p%w,y=(p/w)|0;sx+=x;sy+=y;if(x===0||y===0||x===w-1||y===h-1)touch++;
+      if(x>0&&bin[p-1]&&!lab[p-1]){lab[p-1]=cur;stack[sp++]=p-1}
+      if(x<w-1&&bin[p+1]&&!lab[p+1]){lab[p+1]=cur;stack[sp++]=p+1}
+      if(y>0&&bin[p-w]&&!lab[p-w]){lab[p-w]=cur;stack[sp++]=p-w}
+      if(y<h-1&&bin[p+w]&&!lab[p+w]){lab[p+w]=cur;stack[sp++]=p+w}}
+    const score=size*(touch>0.08*(w+h)?0.1:1);const c={label:cur,size,touch,score,cx:sx/size,cy:sy/size};comps.push(c);if(!best||score>best.score)best=c}
+  if(!best||best.size<0.008*w*h)return {fail:"No card found. Put the card on a dark surface and fit it in view."};
+  if(best.touch>0.08*(w+h))return {fail:"Move back so the whole card is in view, and use a dark surface. A light surface blends into the card."};
+  /* the pattern can reach close to the card edge and cut the paper into pieces: gather the pieces that sit around the main one */
+  const edgePts=sel=>{const pts=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x,L=lab[p];if(!L||!sel.has(L))continue;
+    if(x===0||y===0||x===w-1||y===h-1||lab[p-1]!==L||lab[p+1]!==L||lab[p-w]!==L||lab[p+w]!==L)pts.push([x+0.5,y+0.5])}return pts};
+  /* a shadow edge across the card can also split the paper: keep adding pieces that touch or nearly touch what is gathered so far */
+  const cands=comps.filter(c=>c!==best&&c.size>=0.0015*w*h&&c.touch===0),cl=new Set(cands.map(c=>c.label)),cpts=new Map();
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){const L=lab[y*w+x];if(L&&cl.has(L)){if(!cpts.has(L))cpts.set(L,[]);cpts.get(L).push([x,y])}}
+  const sel=new Set([best.label]);let size=best.size,pad=0.02*Math.hypot(w,h);
+  for(let round=0;round<4;round++){const hl=convexHull(edgePts(sel));if(hl.length<3)break;const mx=hl.reduce((s,p)=>s+p[0],0)/hl.length,my=hl.reduce((s,p)=>s+p[1],0)/hl.length;
+    const grown=hl.map(p=>{const d=Math.hypot(p[0]-mx,p[1]-my)||1;return [p[0]+(p[0]-mx)/d*pad,p[1]+(p[1]-my)/d*pad]});let added=false;
+    for(const c of cands){if(sel.has(c.label))continue;const P=cpts.get(c.label)||[];if(P.some(p=>inPoly(grown,p[0],p[1]))){sel.add(c.label);size+=c.size;added=true}}
+    if(!added)break}
+  const pts=edgePts(sel);const hull=convexHull(pts);if(hull.length<4)return {fail:"No card found."};
+  let quad=simplifyHull(hull,4);quad=refineQuad(quad,pts);
+  const area=Math.abs(polyArea(quad));if(!(area>0.01*w*h))return {fail:"No card found."};
+  const fill=size/area;if(fill<0.2)return {fail:"That doesn't look like a card. Fit the whole card in view."};
+  return {quad,threshold:t,size};
+}
+function inPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function convexHull(P){const p=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[],up=[];for(const q of p){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}
+  for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
+  lo.pop();up.pop();return lo.concat(up)}
+function polyArea(P){let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[1]-q[0]*p[1]}return a/2}
+function simplifyHull(H,k){const P=H.slice();const tri=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
+  while(P.length>k){let mi=0,mv=1e18;for(let i=0;i<P.length;i++){const v=tri(P[(i-1+P.length)%P.length],P[i],P[(i+1)%P.length]);if(v<mv){mv=v;mi=i}}P.splice(mi,1)}return P}
+function refineQuad(Q,pts){const lines=[];
+  for(let i=0;i<4;i++){const a=Q[i],b=Q[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<1){lines.push(null);continue}
+    const ux=dx/L,uy=dy/L,tol=Math.max(2.5,0.04*L);
+    /* outward normal points away from the quad's centre; keep only the outermost point in each slice along the edge */
+    const qc=[(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4];let nx=uy,ny=-ux;if((a[0]-qc[0])*nx+(a[1]-qc[1])*ny<0){nx=-nx;ny=-ny}
+    const NB=48,bins=new Array(NB).fill(null);
+    for(const p of pts){const rx=p[0]-a[0],ry=p[1]-a[1],t=(rx*ux+ry*uy)/L,d=rx*nx+ry*ny;if(t<=0.12||t>=0.88||Math.abs(d)>tol)continue;const bi=Math.min(NB-1,Math.floor(t*NB));if(!bins[bi]||d>bins[bi].d)bins[bi]={p,d}}
+    const sel=bins.filter(Boolean).map(b=>b.p);let sx=0,sy=0;const n=sel.length;for(const p of sel){sx+=p[0];sy+=p[1]}
+    if(n<6){lines.push(null);continue}
+    const mx=sx/n,my=sy/n;let xx=0,xy=0,yy=0;for(const p of sel){const X=p[0]-mx,Y=p[1]-my;xx+=X*X;xy+=X*Y;yy+=Y*Y}
+    const ang=0.5*Math.atan2(2*xy,xx-yy);lines.push({mx,my,ux:Math.cos(ang),uy:Math.sin(ang)})}
+  const out=[];
+  for(let i=0;i<4;i++){const A=lines[(i+3)%4],B=lines[i];if(!A||!B){out.push(Q[i]);continue}
+    const det=A.ux*(-B.uy)-A.uy*(-B.ux);if(Math.abs(det)<1e-6){out.push(Q[i]);continue}
+    const rx=B.mx-A.mx,ry=B.my-A.my,s=(rx*(-B.uy)-ry*(-B.ux))/det;const p=[A.mx+s*A.ux,A.my+s*A.uy];
+    out.push(Math.hypot(p[0]-Q[i][0],p[1]-Q[i][1])<0.15*Math.sqrt(Math.abs(polyArea(Q)))?p:Q[i])}
+  return out}
+
+/* ---------- homography and rectification ---------- */
+function solveH(src,dst){const A=[],b=[];
+  for(let i=0;i<4;i++){const [u,v]=src[i],[x,y]=dst[i];A.push([u,v,1,0,0,0,-u*x,-v*x]);b.push(x);A.push([0,0,0,u,v,1,-u*y,-v*y]);b.push(y)}
+  const n=8;for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];
+    const d=A[c][c];if(Math.abs(d)<1e-12)return null;for(let r=0;r<n;r++){if(r===c)continue;const f=A[r][c]/d;if(!f)continue;for(let k=c;k<n;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}
+  const h=b.map((v,i)=>v/A[i][i]);h.push(1);return h}
+const applyH=(h,u,v)=>{const w=h[6]*u+h[7]*v+1;return [(h[0]*u+h[1]*v+h[2])/w,(h[3]*u+h[4]*v+h[5])/w]};
+/* A frame is four points found in the photo plus where they sit on the card: the card's corners, or its corner marks.
+   Turn k (0..3) says which found point is the card's top-left. Points always run the same way round, so no mirror turns. */
+/* Generator 2.0 machine cards: the pattern square spans the full 48 mm print width; above it a black header bar and the
+   alignment strip, below it a short tail. In pattern units (square = 1), the bright paper found by its edge runs from the
+   bottom of the header bar to the end of the tail. */
+const P2=(()=>{const W=printW(),top=contentTop();return {y0:(MC.headerMM-top)/W,top:-top/W,y1:1+2/W}})();
+const srcOf=(kind,a)=>kind==="marks"?markCenters(a):kind==="paper2"?[[0,P2.y0],[1,P2.y0],[1,P2.y1],[0,P2.y1]]:[[0,0],[1,0],[1,a],[0,a]];
+function turned(F,k){const o=[];for(let i=0;i<4;i++)o.push(F.img[(i+k)%4]);return {kind:F.kind,img:o,oriented:F.oriented}}
+const turnsOf=F=>F.oriented?[0]:F.kind==="paper2"?[0,1,2,3].filter(k=>{const q=turned(F,k).img,d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);return d(q[0],q[3])>=d(q[0],q[1])}):[0,1,2,3];
+function cardQuad(F,aspect){const hm=solveH(srcOf(F.kind,aspect),F.img);return hm?[[0,0],[1,0],[1,aspect],[0,aspect]].map(([u,v])=>applyH(hm,u,v)):F.img}
+function rectify(g,w,h,F,W,aspect){const Hp=Math.round(W*aspect),hm=solveH(srcOf(F.kind,aspect),F.img);const o=new Float32Array(W*Hp);if(!hm)return {img:o,W,Hp};
+  for(let j=0;j<Hp;j++){const v=(j+0.5)/W;for(let i=0;i<W;i++){const u=(i+0.5)/W;let [x,y]=applyH(hm,u,v);x-=0.5;y-=0.5;
+    const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;const X0=Math.min(w-1,Math.max(0,x0)),X1=Math.min(w-1,Math.max(0,x0+1)),Y0=Math.min(h-1,Math.max(0,y0)),Y1=Math.min(h-1,Math.max(0,y0+1));
+    o[j*W+i]=(g[Y0*w+X0]*(1-fx)+g[Y0*w+X1]*fx)*(1-fy)+(g[Y1*w+X0]*(1-fx)+g[Y1*w+X1]*fx)*fy}}
+  return {img:o,W,Hp}}
+/* 0 = ink (or an empty hole over the dark surface), 1 = paper or a filled white ID */
+function normalizeCard(r){const {img,W,Hp}=r,m=new Uint8Array(W*Hp),b=Math.round(W*0.05);
+  for(let j=b;j<Hp-b;j++)for(let i=b;i<W-b;i++)m[j*W+i]=1;
+  const t=otsu(img,m);let si=0,ni=0,sp=0,np=0;for(let k=0;k<img.length;k++){if(!m[k])continue;if(img[k]<t){si+=img[k];ni++}else{sp+=img[k];np++}}
+  const ink=ni?si/ni:0,paper=np?sp/np:1,n=new Float32Array(img.length);
+  const lv=localLevels(img,W,Hp,Math.max(6,Math.round(W/10)),m);
+  for(let j=0;j<Hp;j++)for(let i=0;i<W;i++){const k=j*W+i,a=lv.ink(i+0.5,j+0.5),p=lv.paper(i+0.5,j+0.5);n[k]=clamp01((img[k]-a)/Math.max(0.06,p-a))}
+  return {n,W,Hp,ink,paper,contrast:paper-ink,inkShare:ni/Math.max(1,ni+np)}}
+function blur3(a,W,H){const o=new Float32Array(a.length);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,c=0;for(let j=-1;j<=1;j++){const yy=y+j;if(yy<0||yy>=H)continue;for(let i=-1;i<=1;i++){const xx=x+i;if(xx<0||xx>=W)continue;s+=a[yy*W+xx];c++}}o[y*W+x]=s/c}return o}
+function unitVec(a){let m=0;for(const v of a)m+=v;m/=a.length;const o=new Float32Array(a.length);let s=0;for(let i=0;i<a.length;i++){o[i]=a[i]-m;s+=o[i]*o[i]}s=Math.sqrt(s)||1;for(let i=0;i<o.length;i++)o[i]/=s;return o}
+function dot(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s}
+
+/* ---------- references: redraw every archive entry with the generator ---------- */
+const ALL_PRINTED=n=>({printed:new Set([...Array(n).keys()]),holes:new Set()});
+function inkVec(comp,W,view){const img=rasterSync(comp,W,{mode:"preview",view,colorBy:false}),d=img.data,r=new Float32Array(img.width*img.height);
+  for(let i=0;i<r.length;i++){const a=d[4*i+3]/255,l=(d[4*i]+d[4*i+1]+d[4*i+2])/3;r[i]=clamp01((PAPER[0]-l)/(PAPER[0]-INK[0]))*a}
+  return unitVec(blur3(r,img.width,img.height))}
+function styleFor(kind,o){return validStyle(kind,o)?pickStyle(kind,o):{...STYLE_DEF[kind].defaults}}
+/* run fn with the machine profile and glyph settings an archive entry was made with (Generator 2.0), then restore */
+function withMachine(e,fn){const m0=MC,f0=FAB;try{if(e&&e.machine){MC=cleanMachine(e.machine);FAB=cleanFab((e.styles&&e.styles.glyph)||null)}return fn()}finally{MC=m0;FAB=f0}}
+function compOfEntry(e){const s=e.styles||{};
+  if(e.type==="personal"){const sp=styleFor("personal",s.personal);return {comp:compile(personalScene(e.inputs),sp,sp,true,!!e.marks),aspect:sp.cardAspect}}
+  const se=styleFor("event",s.event||e.style),sp=styleFor("personal",s.personal);const inp=e.inputs;
+  const ev={date:inp.date,time:inp.time,layers:{stamp:true,slot:true,path:true,voice:true,...(inp.layers||{})},people:(inp.people||[]).map(p=>({...p,env:p.env||[],dur:+p.dur||10}))};
+  /* entries without a machine profile come from Generator 1: drawn the old way, so cards printed then still read */
+  return withMachine(e,()=>{const scene=eventScene(ev),comp=compile(scene,se,sp,!e.machine,!!e.marks),W=printW(),top=contentTop();
+    return {comp,aspect:se.cardAspect,scene,nodes:comp.fab?glyphNodes(scene,comp):null,holeR:comp.fab?MC.hole1/2/W:0,paper:e.machine?{top:-top/W,bottom:se.cardAspect+2/W}:null}})}
+let ARCHIVE=[],REFS=[],GENERIC=[],GLYPHS=[],ROSTER=new Map();
+async function buildRefs(onProgress){
+  const refs=[];let i=0;
+  for(const e of ARCHIVE){try{const ce=compOfEntry(e);compOfEntry.last=ce;const {comp,aspect,scene}=ce;const n=e.type==="event"?(e.inputs.people||[]).length:0;
+      const extra=compOfEntry.last||{};refs.push({kind:e.type,entry:e,comp,scene,aspect,nodes:extra.nodes||null,holeR:extra.holeR||0,paper:extra.paper||null,vec:inkVec(comp,MATCH_W,e.type==="event"?ALL_PRINTED(n):{printed:new Set(),holes:new Set()}),fine:null})}catch(err){console.warn("skip entry",e&&e.title,err)}
+    if(++i%8===0){onProgress&&onProgress(i/ARCHIVE.length);await new Promise(r=>setTimeout(r,0))}}
+  REFS=refs;
+  if(!GENERIC.length){for(let reg=1;reg<=MAX_REG;reg++){for(const mk of [true,false]){const comp=compile(personalScene({reg,name:""}),ST.personal,ST.personal,true,mk);GENERIC.push({kind:"personal-generic",reg,marks:mk,comp,aspect:ST.personal.cardAspect,vec:inkVec(comp,MATCH_W,{printed:new Set(),holes:new Set()})})}
+      if(reg%20===0)await new Promise(r=>setTimeout(r,0))}
+    buildGlyphTemplates()}
+  ROSTER=new Map();for(const e of ARCHIVE){if(e.type==="personal"&&e.inputs)addRoster(e.inputs.reg,e.inputs.name);if(e.type==="event")for(const p of (e.inputs.people||[]))addRoster(p.reg,p.name)}
+}
+function addRoster(reg,name){reg=Math.round(+reg);if(!reg)return;if(!ROSTER.has(reg))ROSTER.set(reg,new Set());if(name)ROSTER.get(reg).add(String(name))}
+
+/* ---------- ID glyph templates for cards that are not in the archive ---------- */
+const GT=24,GSPAN=1.15;
+function glyphMask(gl){const m=new Uint8Array(GT*GT);for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;
+  let f=1e9;for(const p of gl.prims)f=smin(f,primDist(p,a*gl.B,b*gl.B),gl.K);m[j*GT+i]=f<0?1:0}return m}
+function buildGlyphTemplates(){GLYPHS=[];for(let reg=1;reg<=MAX_REG;reg++){const gl=compileGlyph(glyphFor({reg,name:""}),ST.personal);GLYPHS.push({reg,mask:glyphMask(gl)})}}
+
+/* ---------- scanning ---------- */
+function prepare(source){
+  const sw=source.videoWidth||source.naturalWidth||source.width,sh=source.videoHeight||source.naturalHeight||source.height;if(!sw||!sh)return null;
+  const sc=Math.min(1,1600/Math.max(sw,sh)),w=Math.round(sw*sc),h=Math.round(sh*sc);
+  const c=prepare.c||(prepare.c=document.createElement("canvas"));c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(source,0,0,w,h);
+  const g=grayOf(ctx.getImageData(0,0,w,h).data,w*h);const f=Math.max(1,Math.ceil(Math.max(w,h)/DETECT_MAX));const d=downsample(g,w,h,f);
+  return {g,w,h,det:d,f}}
+function scanFrame(fr){
+  const D=fr.det,frames=[];
+  const mk=findMarks(D.g,D.w,D.h);
+  const mf=m=>({kind:"marks",img:m.pts.map(p=>[p[0]*fr.f,p[1]*fr.f]),oriented:m.oriented,hidden:m.hidden,alts:m.alts&&m.alts.map(a=>({hidden:a.hidden,img:a.pts.map(p=>[p[0]*fr.f,p[1]*fr.f])})),how:"corner marks "+m.found+"/4"+(m.oriented?", ring seen":"")});
+  if(mk)frames.push(mf(mk));const nMarks=frames.length;
+  let r=null;
+  for(let t=0;t<2;t++){
+    if(t===1){if(r&&isFinalStatus(r.status))break;const det=detectCard(D.g,D.w,D.h);if(det.fail){if(!r)return {status:"nocard",message:mk?det.fail:"No card found. Fit the whole card in view, with its four corner marks."};break}
+      /* a square card or a 48 × 58.5 mm (Generator 2.0) card: perspective blurs the two, so a shape in between tries both */
+      const q=det.quad.map(p=>[p[0]*fr.f,p[1]*fr.f]),qa=quadAspect(q);
+      if(qa<1.3)frames.push({kind:"corners",img:q,oriented:false,how:"card edge"});
+      if(qa>1.04)frames.push({kind:"paper2",img:q,oriented:false,how:"card edge (48 × 58.5 mm card)"})}
+    const fresh=t===0?frames.slice(0,nMarks):frames.slice(nMarks);
+    if(t===0&&mk&&mk.others)fresh.push(...mk.others.map(mf));
+    for(const F of fresh){if(t===0&&r&&isFinalStatus(r.status))break;const prev=r,cur=matchFrame(fr,F);
+      /* keep the better reading: a final one over anything else, then the higher score */
+      const better=!prev||(isFinalStatus(cur.status)&&(!isFinalStatus(prev.status)||(cur.score||0)>(prev.score||0)))||(!isFinalStatus(prev.status)&&prev.status!=="loose"&&cur.status==="loose");
+      r=better?cur:prev;const other=better?prev:cur;if(other)r.tried=(r.tried||[]).concat(other.tried||[],[{how:other.how,status:other.status,scores:other.scores,score:other.score}])}}
+  return r}
+const isFinalStatus=s=>s==="event"||s==="personal";
+/* a mark under a finger: its place was guessed from the other three, which is off under perspective. Move just that corner to where the card pattern lines up best */
+function placeHidden(fr,F){
+  const all=REFS.concat(GENERIC),aspects=[...new Set(all.map(r=>r.aspect.toFixed(3)))];
+  const f=img=>{let best=-2;for(const k of turnsOf(F))for(const a of aspects){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,turned({...F,img},k),MATCH_W,+a)),v=unitVec(blur3(r.n.map(x=>1-x),r.W,r.Hp));
+      for(const ref of all)if(ref.aspect.toFixed(3)===a){const s=dot(ref.vec,v);if(s>best)best=s}}return best};
+  let q=F.img.map(p=>p.slice()),best=f(q),hi=F.hidden;
+  for(const a of F.alts||[]){const s=f(a.img);if(s>best){best=s;q=a.img.map(p=>p.slice());hi=a.hidden}}
+  let evals=1;const edge=Math.sqrt(Math.abs(polyArea(q)));let step=0.04*edge;
+  while(step>0.003*edge&&evals<60){let improved=false;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=q.map(p=>p.slice());t[hi][0]+=dx*step;t[hi][1]+=dy*step;const s=f(t);evals++;if(s>best){best=s;q=t;improved=true}}
+    if(!improved)step/=2}
+  return {...F,img:q,hidden:null,alts:null}}
+function matchFrame(fr,F){
+  if(F.hidden!=null&&(REFS.length||GENERIC.length))F=placeHidden(fr,F);
+  const quad=cardQuad(F,1),bg=surroundLevel(fr,quad),cache=new Map();
+  const obs=(aspect,k,W)=>{const key=aspect.toFixed(3)+"|"+k+"|"+W;if(!cache.has(key)){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),W,aspect));cache.set(key,{vec:unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)),norm:r})}return cache.get(key)};
+  const okK=aspect=>turnsOf(F).filter(k=>{if(Math.abs(aspect-1)<0.02)return true;const q=cardQuad(turned(F,k),aspect),top=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),side=Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1]);return side>=top});
+  const scoreRef=(ref,W)=>{let best=-2,bk=0;for(const k of okK(ref.aspect)){const s=dot(W===MATCH_W?ref.vec:ref.fine,obs(ref.aspect,k,W).vec);if(s>best){best=s;bk=k}}return {s:best,k:bk}};
+  const ev=[],ps=[];
+  /* a card found by its corner marks has them, so only patterns printed with marks can be it (the same meeting can be in
+     the archive both ways, and the two look almost alike) */
+  const fits=ref=>F.kind!=="marks"||!!(ref.entry?ref.entry.marks:ref.marks);
+  for(const ref of REFS){if(!fits(ref))continue;const r=scoreRef(ref,MATCH_W);(ref.kind==="event"?ev:ps).push({ref,...r})}
+  for(const ref of GENERIC){if(!fits(ref))continue;const r=scoreRef(ref,MATCH_W);ps.push({ref,...r})}
+  ev.sort((a,b)=>b.s-a.s);ps.sort((a,b)=>b.s-a.s);
+  /* second pass at a finer size for the closest events, so look-alike layouts are told apart by IDs and path widths */
+  for(const c of ev.slice(0,6)){const ref=c.ref;if(!ref.fine){const n=(ref.entry.inputs.people||[]).length;ref.fine=inkVec(ref.comp,FINE_W,ALL_PRINTED(n))}Object.assign(c,scoreRef(ref,FINE_W),{fine:true})}
+  ev.sort((a,b)=>(b.fine?1:0)-(a.fine?1:0)||b.s-a.s);
+  const base={quad,bg,how:F.how};
+  const topE=ev[0],topP=ps[0];
+  if(topE&&topE.s>=TH.event&&(!topP||topE.s>=topP.s-0.02)){
+    /* events from the same date, time and head count share a seat layout: line each one up and compare the visible IDs themselves */
+    const close=ev.filter(c=>c.fine&&c.s>=topE.s-0.06).slice(0,4);
+    for(const c of close){c.al=alignFrame(fr,turned(F,c.k),c.ref);c.glyph=close.length>1?glyphAgreement(fr,c.al.frame,c.ref):0;c.total=c.al.score+0.5*c.glyph}
+    close.sort((a,b)=>b.total-a.total);
+    const second=close[1]&&close[1].total>close[0].total-TH.ambiguous?close[1]:null;
+    return {...base,...eventResult(fr,close[0],second,bg)}}
+  if(topP&&topP.s>=TH.personal)return {...base,...personalResult(topP,ps)};
+  const loose=readLooseEvent(fr,F);if(loose)return {...base,...loose};
+  return {...base,status:"unknown",message:"A card is in view, but it doesn't match anything in the archive.",scores:{event:topE?topE.s:null,personal:topP?topP.s:null}}
+}
+/* ---------- corner marks: a dot in each corner, a ring at the top-left ---------- */
+function findMarks(g,w,h){
+  const lv=localLevels(g,w,h,Math.max(12,Math.round(Math.max(w,h)/40))),N=w*h,dark=new Uint8Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=lv.ink(x+0.5,y+0.5),b=lv.paper(x+0.5,y+0.5);dark[i]=b-a>0.08&&g[i]<a+(b-a)*0.5?1:0}
+  const lab=new Int32Array(N),st=new Int32Array(N);let cur=0;const C=[];
+  for(let s0=0;s0<N;s0++){if(!dark[s0]||lab[s0])continue;cur++;let sp=0,area=0,sx=0,sy=0,x0=1e9,y0=1e9,x1=-1,y1=-1;st[sp++]=s0;lab[s0]=cur;
+    while(sp){const p=st[--sp];area++;const x=p%w,y=(p/w)|0;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&dark[p-1]&&!lab[p-1]){lab[p-1]=cur;st[sp++]=p-1}if(x<w-1&&dark[p+1]&&!lab[p+1]){lab[p+1]=cur;st[sp++]=p+1}
+      if(y>0&&dark[p-w]&&!lab[p-w]){lab[p-w]=cur;st[sp++]=p-w}if(y<h-1&&dark[p+w]&&!lab[p+w]){lab[p+w]=cur;st[sp++]=p+w}}
+    if(area<6||area>0.004*N)continue;const bw=x1-x0+1,bh=y1-y0+1;if(Math.max(bw,bh)<4||Math.max(bw,bh)/Math.min(bw,bh)>1.7)continue;
+    const cx=sx/area+0.5,cy=sy/area+0.5,r=(bw+bh)/4,fill=area/(bw*bh),ci=Math.floor(cy)*w+Math.floor(cx);let ring;
+    if(lab[ci]===cur&&fill>0.6&&fill<0.95)ring=false;else if(lab[ci]!==cur&&!dark[ci]&&fill>0.3&&fill<0.78)ring=true;else continue;
+    /* a mark sits on paper: a circle just outside it is (almost) all light */
+    let out=0;for(let a=0;a<16;a++){const t=a/16*Math.PI*2,X=Math.floor(cx+Math.cos(t)*r*1.55),Y=Math.floor(cy+Math.sin(t)*r*1.55);if(X<0||Y<0||X>=w||Y>=h||dark[Y*w+X])out++}
+    if(out>3)continue;C.push({x:cx,y:cy,r,ring})}
+  findMarks.last=C;
+  if(C.length<3)return null;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),crs=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+  /* P runs TL, TR, BR, BL (clockwise on screen). Score how much it looks like the four marks of one card */
+  const evalQ=(P,used)=>{for(let i=0;i<4;i++)if(crs(P[i],P[(i+1)%4],P[(i+2)%4])<=0)return null;
+    const sd=[0,1,2,3].map(i=>dist(P[i],P[(i+1)%4]));if(Math.min(...sd)/Math.max(...sd)<0.4)return null;
+    const d02=dist(P[0],P[2]),d13=dist(P[1],P[3]);if(Math.min(d02,d13)/Math.max(d02,d13)<0.6)return null;
+    /* every corner near square (a punched hole inside a glyph can otherwise make a thin kite with three real marks) */
+    for(let i=0;i<4;i++){const o=P[i],u=P[(i+1)%4],v=P[(i+3)%4],ux=u.x-o.x,uy=u.y-o.y,vx=v.x-o.x,vy=v.y-o.y;if(Math.abs(ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy))>0.7)return null}
+    const e=Math.hypot(P[0].x+P[2].x-P[1].x-P[3].x,P[0].y+P[2].y-P[1].y-P[3].y)/((d02+d13)/2);if(e>0.3)return null;
+    const rs=used.map(c=>c.ring?c.r*0.77:c.r);if(Math.max(...rs)/Math.min(...rs)>1.9)return null;const per=(sd[0]+sd[1]+sd[2]+sd[3])/4/(rs.reduce((a,b)=>a+b,0)/rs.length);if(per<22||per>80)return null;
+    /* the marks make a square: opposite sides about equal (a 2.0 card's alignment holes make a taller box with the bottom marks) */
+    const asp=(sd[0]+sd[2])/(sd[1]+sd[3]);return e+0.3*Math.abs(Math.log(asp))};
+  let best=null;const hyp=[];const take=(P,used,oriented)=>{const e=evalQ(P,used);if(e==null)return;const sc=e+0.25*(4-used.length)-(oriented?0.05:0),h={sc,P,oriented,found:used.length};hyp.push(h);if(!best||sc<best.sc)best=h};
+  const fourth=(a,b,c)=>({x:a.x+c.x-b.x,y:a.y+c.y-b.y,r:b.r,h:true});/* point opposite b in the parallelogram a-b-c */
+  const rings=C.filter(c=>c.ring).slice(0,6),dots=C.filter(c=>!c.ring).sort((a,b)=>b.r-a.r).slice(0,14);
+  for(const R of rings){const ds=dots.filter(d=>{const q=d.r/(R.r*0.77),L=dist(R,d)/R.r;return q>0.5&&q<1.9&&L>15&&L<90});
+    for(let i=0;i<ds.length;i++)for(let j=i+1;j<ds.length;j++){
+      for(let k=j+1;k<ds.length;k++){const tri=[ds[i],ds[j],ds[k]].sort((a,b)=>dist(R,a)-dist(R,b));const opp=tri[2];let a=tri[0],b=tri[1];if(crs(R,a,b)<0)[a,b]=[b,a];take([R,a,opp,b],[R,ds[i],ds[j],ds[k]],true)}
+      /* one dot hidden: try each place for the two we see */
+      const a=ds[i],b=ds[j];for(const [x,y] of [[a,b],[b,a]]){take([R,x,fourth(x,R,y),y],[R,a,b],true);take([R,x,y,fourth(R,x,y)],[R,a,b],true);take([R,fourth(R,y,x),x,y],[R,a,b],true)}}}
+  if(!best||best.found<4){const cw=P=>{const mx=P.reduce((s,p)=>s+p.x,0)/P.length,my=P.reduce((s,p)=>s+p.y,0)/P.length;return P.slice().sort((a,b)=>Math.atan2(a.y-my,a.x-mx)-Math.atan2(b.y-my,b.x-mx))};
+    const all=dots.concat(rings);
+    for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)for(let k=j+1;k<all.length;k++){const t=[all[i],all[j],all[k]];
+      for(let l=k+1;l<all.length;l++)take(cw(t.concat([all[l]])),t.concat([all[l]]),false);
+      if(!best)for(let m=0;m<3;m++){const B=t[m],o=t.filter((_,q)=>q!==m);const P=cw([o[0],B,o[1],fourth(o[0],B,o[1])]);take(P,t,false)}}}
+  if(!best)return null;const out=h=>{const hi=h.P.findIndex(p=>p.h);return {pts:h.P.map(p=>[p.x,p.y]),hidden:hi>=0?hi:null}};
+  /* with a mark hidden, three marks can complete into more than one tidy card; keep the near-ties and let the pattern pick */
+  const alts=best.found<4?hyp.filter(h=>h.found===best.found&&h.oriented===best.oriented&&h.sc<=best.sc+0.08).sort((a,b)=>a.sc-b.sc).slice(0,6).map(out):null;
+  /* other tidy sets of marks (a punched hole can stand in for a mark): tried in turn if the best one doesn't read */
+  const same=(a,b)=>a.P.every((p,i)=>Math.hypot(p.x-b.P[i].x,p.y-b.P[i].y)<3);
+  const others=[];for(const h of hyp.filter(h=>h!==best&&h.found>=3&&h.sc<=best.sc+0.2).sort((a,b)=>a.sc-b.sc)){if(others.length>=3)break;if(!same(h,best)&&!others.some(o=>same(o,h)))others.push(h)}
+  return {...out(best),oriented:best.oriented,found:best.found,alts,others:others.map(h=>({...out(h),oriented:h.oriented,found:h.found}))}}
+const TH={event:0.62,personal:0.72,present:0.5,ambiguous:0.025};
+function quadAspect(q){const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const a=(d(q[0],q[1])+d(q[2],q[3]))/2,b=(d(q[1],q[2])+d(q[3],q[0]))/2;return Math.max(a,b)/Math.min(a,b)}
+/* brightness of the surface just outside the card: a bright surface shows through empty holes and looks like a filled ID */
+function surroundLevel(fr,quad){const cx=quad.reduce((s,p)=>s+p[0],0)/4,cy=quad.reduce((s,p)=>s+p[1],0)/4;let s=0,n=0;
+  for(let i=0;i<4;i++){const a=quad[i],b=quad[(i+1)%4];for(let t=0.1;t<=0.9;t+=0.1){const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;const X=Math.round(cx+(x-cx)*1.08),Y=Math.round(cy+(y-cy)*1.08);
+    if(X>=0&&Y>=0&&X<fr.w&&Y<fr.h){s+=fr.g[Y*fr.w+X];n++}}}return n?s/n:null}
+/* nudge the four corners until the photo lines up with the redrawn pattern as closely as possible */
+function alignFrame(fr,F0,ref){
+  const AW=128;if(!ref.alignVec)ref.alignVec=inkVec(ref.comp,AW,ref.kind==="event"?ALL_PRINTED((ref.entry.inputs.people||[]).length):{printed:new Set(),holes:new Set()});
+  const f=img=>{const r=normalizeCard(rectify(fr.g,fr.w,fr.h,{kind:F0.kind,img},AW,ref.aspect));return dot(ref.alignVec,unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)))};
+  let q=F0.img.map(p=>p.slice()),best=f(q),evals=1;const edge=Math.sqrt(Math.abs(polyArea(q)));let step=0.008*edge;
+  while(step>0.0012*edge&&evals<180){let improved=false;
+    for(let c=0;c<4;c++)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const t=q.map(p=>p.slice());t[c][0]+=dx*step;t[c][1]+=dy*step;const s=f(t);evals++;if(s>best){best=s;q=t;improved=true}}
+    if(!improved)step/=2}
+  return {frame:{kind:F0.kind,img:q,oriented:true},score:best}}
+/* how well the bright shapes inside the slots match this event's ID shapes (slots showing only dark are skipped) */
+function glyphAgreement(fr,F,ref){const W=320,norm=normalizeCard(rectify(fr.g,fr.w,fr.h,F,W,ref.aspect)),px=1/W;let sum=0,n=0;
+  for(const d of ref.comp.ids){const a=[],b=[];const x0=Math.max(0,Math.floor((d.x-d.S*1.1)*W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S*1.1)*W)),y0=Math.max(0,Math.floor((d.y-d.S*1.1)*W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S*1.1)*W));
+    for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;a.push(norm.n[j*norm.W+i]);b.push(idField(d,x,y)<0?1:0)}
+    let m=0;for(const v of a)m+=v;m/=a.length;let sd=0;for(const v of a)sd+=(v-m)*(v-m);sd=Math.sqrt(sd/a.length);if(sd<0.15)continue;
+    sum+=dot(unitVec(a),unitVec(b));n++}
+  return n?sum/n:0}
+function eventResult(fr,top,second,bg){
+  const ref=top.ref,e=ref.entry,comp=ref.comp,al=top.al;
+  if(ref.paper){const hm=solveH(srcOf(al.frame.kind,ref.aspect),al.frame.img);if(hm)bg=surroundLevel(fr,[[0,ref.paper.top],[1,ref.paper.top],[1,ref.paper.bottom],[0,ref.paper.bottom]].map(([u,v])=>applyH(hm,u,v)))}
+  const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,al.frame,HI_W,ref.aspect));
+  /* an empty hole shows the surface: judge each ID halfway between how bright the surface looks and a white ID */
+  const bgN=bg==null?0:clamp01((bg-norm.ink)/Math.max(0.05,norm.paper-norm.ink)),cutoff=Math.max(TH.present,(1+bgN)/2);
+  const px=1/HI_W,slots=[];
+  if(ref.nodes){/* Generator 2.0: a seat that is here covers the holes punched at its glyph balls with its own white glyph */
+    /* the card can sit a little off where the pattern says: look for the darkest small disc near each hole. A seat that is here
+       leaves it all white, so the darkest disc stays bright; an open hole shows up dark wherever it sits in the window */
+    const rr=ref.holeR*0.5*HI_W,reach=ref.holeR*0.5*HI_W,step=Math.max(1,reach/3);
+    const disc=(cx,cy)=>{let sum=0,cnt=0;for(let j=Math.floor(cy-rr);j<=Math.ceil(cy+rr);j++)for(let i=Math.floor(cx-rr);i<=Math.ceil(cx+rr);i++){if(i<0||j<0||i>=norm.W||j>=norm.Hp)continue;if((i+0.5-cx)**2+(j+0.5-cy)**2>rr*rr)continue;sum+=norm.n[j*norm.W+i];cnt++}return cnt?sum/cnt:null};
+    for(const gl of ref.nodes){const means=[];for(const n of gl.nodes){if(n.center)continue;const cx=n.x*HI_W,cy=n.y*HI_W;let lo=null;
+        for(let dy=-reach;dy<=reach+1e-6;dy+=step)for(let dx=-reach;dx<=reach+1e-6;dx+=step){if(dx*dx+dy*dy>reach*reach+1e-6)continue;const m=disc(cx+dx,cy+dy);if(m!=null&&(lo==null||m<lo))lo=m}
+        if(lo!=null)means.push(lo)}
+      means.sort((a,b)=>a-b);const v=means.length?means[Math.floor(means.length/2)]:0;const d=comp.ids.find(q=>q.owner===gl.owner)||{x:0,y:0,S:0};
+      slots.push({owner:gl.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}
+  else{/* a filled ID is bright; an empty hole shows the dark surface. Use the brighter half of the ID's pixels so a slight misalignment doesn't hide a thin ID */
+  for(const d of comp.ids){const vals=[];const x0=Math.max(0,Math.floor((d.x-d.S)*HI_W)),x1=Math.min(norm.W-1,Math.ceil((d.x+d.S)*HI_W)),y0=Math.max(0,Math.floor((d.y-d.S)*HI_W)),y1=Math.min(norm.Hp-1,Math.ceil((d.y+d.S)*HI_W));
+    for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*px,y=(j+0.5)*px;if(idField(d,x,y)<-0.5*px)vals.push(norm.n[j*norm.W+i])}
+    vals.sort((a,b)=>b-a);const half=vals.slice(0,Math.max(1,Math.ceil(vals.length/2)));const v=vals.length?half.reduce((s,x)=>s+x,0)/half.length:0;
+    slots.push({owner:d.owner,fill:v,present:v>=cutoff,x:d.x,y:d.y,S:d.S})}}
+  const people=(e.inputs.people||[]).map((p,i)=>{const sl=slots.find(s=>s.owner===i);return {i,name:p.name||"P"+(i+1),reg:p.reg,dur:p.dur,source:p.source,audio:p.audio||p.audioUrl||null,present:sl?sl.present:null,fill:sl?sl.fill:null}});
+  const amb=second&&second.ref.entry!==e?{title:second.ref.entry.title||"another event"}:null;
+  /* on a light surface an empty hole looks just like a filled ID, so who is here can't be read */
+  const brightBg=bgN>0.62;if(brightBg){people.forEach(p=>p.present=null);slots.forEach(s=>s.present=null)}
+  return {status:"event",entry:e,k:top.k,score:Math.max(top.s,al.score),people,slots,norm,ambiguous:amb,brightBg,noSlots:!comp.ids.length}}
+function personalResult(top,ps){
+  const regs=new Map();for(const c of ps){const reg=c.ref.kind==="personal-generic"?c.ref.reg:Math.round(+c.ref.entry.inputs.reg);if(c.s<top.s-0.03)break;if(!regs.has(reg))regs.set(reg,c.s)}
+  let cands=[...regs.entries()].map(([reg,s])=>({reg,s,names:ROSTER.has(reg)?[...ROSTER.get(reg)]:[]}));
+  const known=cands.filter(c=>c.names.length);if(known.length)cands=known;
+  return {status:"personal",cands,score:top.s}}
+/* Cards that are not in the archive: find visible white IDs on the 5x5 grid and read their registration numbers */
+function readLooseEvent(fr,F){
+  const st=ST.event,g=5,sp0=(1-2*st.gridMargin)/(g-1),sp=F.kind==="marks"?sp0*markFit(st,g,st.cardAspect,sp0):sp0,H=st.cardAspect,oy=(H-(g-1)*sp)/2,R=st.nodeRadius*sp,S=R*st.slotScale*st.idRatio;
+  const byK=[];
+  for(const k of turnsOf(F)){const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),HI_W,H));const at=(x,y)=>{const i=Math.round(x*HI_W-0.5),j=Math.round(y*HI_W-0.5);return i<0||j<0||i>=norm.W||j>=norm.Hp?1:norm.n[j*norm.W+i]};
+    const found=[];
+    for(let r=0;r<g;r++)for(let c=0;c<g;c++){const cx=(1-(g-1)*sp)/2+c*sp,cy=oy+r*sp;
+      let ring=0,rn=0;for(let a=0;a<24;a++){const t=a/24*Math.PI*2;for(const rr of [1.25,1.45]){ring+=at(cx+Math.cos(t)*S*rr,cy+Math.sin(t)*S*rr);rn++}}ring/=rn;if(ring>0.3)continue;
+      const patch=new Uint8Array(GT*GT);let bright=0,inside=0;
+      for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;const v=at(cx+a*S,cy+b*S)>0.5?1:0;patch[j*GT+i]=v;if(a*a+b*b<1){inside++;bright+=v}}
+      const share=bright/inside;if(share<0.08||share>0.75)continue;
+      let best=null;for(const t of GLYPHS){let I=0,U=0;for(let q=0;q<patch.length;q++){const A=patch[q],B=t.mask[q];if(A&&B)I++;if(A||B)U++}const iou=U?I/U:0;if(!best||iou>best.iou)best={reg:t.reg,iou}}
+      if(best&&best.iou>0.45)found.push({c,r,...best})}
+    byK.push({k,found})}
+  const maxN=Math.max(...byK.map(b=>b.found.length));if(maxN===0)return null;
+  let opts=byK.filter(b=>b.found.length===maxN);
+  const inRoster=opts.filter(b=>b.found.every(f=>ROSTER.has(f.reg)));if(inRoster.length)opts=inRoster;
+  const uniq=new Map();for(const o of opts){const key=o.found.map(f=>f.reg).sort((a,b)=>a-b).join(",");if(!uniq.has(key))uniq.set(key,o)}
+  return {status:"loose",readings:[...uniq.values()].map(o=>o.found.map(f=>({reg:f.reg,iou:f.iou,names:ROSTER.has(f.reg)?[...ROSTER.get(f.reg)]:[]})))}}
+
+/* ---------- archive ---------- */
+function lsRead(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[]}catch(e){return []}}
+function lsWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function validEntry(x){return x&&(x.type==="event"||x.type==="personal")&&x.inputs&&typeof x.inputs==="object"}
+let archSources=[];
+async function loadArchive(){
+  const seen=new Set(),all=[];archSources=[];
+  const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
+  add(lsRead("mcg-archive"),"the generator in this browser");
+  add(lsRead(ARCH_SCAN_KEY).concat(ARCH.extra||[]),"imported files");
+  try{const r=await fetch("../data/archive.json",{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))add(j,"archive.json on this site")}}catch(e){}
+  ARCHIVE=all;
+  ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
+  await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));
+  const ne=all.filter(x=>x.type==="event").length;
+  ARCH.info(all.length?(ne+" event"+(ne===1?"":"s")+" and "+(all.length-ne)+" personal pattern"+(all.length-ne===1?"":"s")+" ready ("+archSources.join(", ")+")."):"The archive is empty. Import an archive JSON exported from the generator. Without it, the scanner can only read ID numbers.");
+}
+/* add entries from an archive JSON file exported by the generator. Resolves to an error message, or "" */
+async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())}catch(err){return "That file isn't valid JSON. Export the archive from the generator and try again."}
+  if(!Array.isArray(arr))return "Expected a list of archive entries.";
+  const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length)return "No event or personal entries in that file.";
+  const saved=lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok));if(!saved)ARCH.extra=(ARCH.extra||[]).concat(ok);
+  await loadArchive();return saved?"":"Browser storage is full or unavailable, so the import lasts until you close this page."}
+async function clearImported(){try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}ARCH.extra=[];await loadArchive()}
+/*@@ENGINE-END@@*/
+ARCH.info=t=>$("archInfo").textContent=t;
+$("archIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("archErr").textContent="";
+  $("archErr").textContent=await importArchive(f);if(lastFrame)runScan(lastFrame)});
+$("archClear").onclick=()=>clearImported();
+
+/* ---------- camera and UI ---------- */
+let stream=null,loopT=null,lastFrame=null,busy=false,streak={key:null,n:0};
+const video=$("video"),photo=$("photo"),overlay=$("overlay");
+function setStatus(t){$("status").textContent=t}
+async function startCamera(){
+  if(!window.isSecureContext){setStatus("The live camera needs a secure (https) link. Take a photo instead.");return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus("This browser can't open the camera here. Take a photo instead.");return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch(e){const n=e&&e.name;setStatus(n==="NotAllowedError"?"Camera access was blocked. Allow it in the browser settings, or take a photo.":n==="NotFoundError"||n==="OverconstrainedError"?"No camera found. Take or choose a photo instead.":n==="NotReadableError"?"Another app is using the camera. Close it, or take a photo.":"Couldn't open the camera. Take a photo instead.");return}
+  const track=stream.getVideoTracks()[0],caps=track&&track.getCapabilities?track.getCapabilities():{};
+  if(caps.focusMode&&caps.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{});
+  torchOn=false;$("torchBtn").hidden=!caps.torch;$("torchBtn").setAttribute("aria-pressed","false");
+  video.srcObject=stream;video.hidden=false;photo.hidden=true;$("viewerEmpty").hidden=true;$("hint").hidden=false;await video.play().catch(()=>{});
+  $("camBtn").textContent="Stop camera";$("againBtn").hidden=true;$("result").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}
+function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("hint").hidden=true;$("torchBtn").hidden=true}
+let torchOn=false,resumeCam=false;
+$("torchBtn").onclick=()=>{const t=stream&&stream.getVideoTracks()[0];if(!t)return;torchOn=!torchOn;t.applyConstraints({advanced:[{torch:torchOn}]}).then(()=>$("torchBtn").setAttribute("aria-pressed",String(torchOn))).catch(()=>{torchOn=false})};
+/* let go of the camera while the page is in the background, pick it up again on return */
+document.addEventListener("visibilitychange",()=>{if(document.hidden){resumeCam=!!stream&&!!loopT;if(stream)stopCamera()}else if(resumeCam){resumeCam=false;startCamera()}});
+if(!window.isSecureContext){$("camBtn").hidden=true;$("secureNote").hidden=false;$("photoBtn").classList.add("primary");$("viewerEmpty").textContent="Place the card on a dark surface, then take a photo of it."}
+$("camBtn").onclick=()=>stream?stopCamera():startCamera();
+$("againBtn").onclick=()=>{$("result").hidden=true;clearOverlay();if(stream){$("againBtn").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}else startCamera()};
+/* pace the scans by how long one takes, so a slow phone keeps the preview smooth */
+let scanMs=300;
+function tick(){loopT=setTimeout(()=>{if(!stream)return;if(video.readyState<2){tick();return}const t0=performance.now();const fr=prepare(video);if(fr){const r=runScan(fr,true);scanMs=0.7*scanMs+0.3*(performance.now()-t0);if(r&&isFinal(r)){const key=resultKey(r);streak=streak.key===key?{key,n:streak.n+1}:{key,n:1};if(streak.n>=2||(r.status==="event"&&r.score>0.93&&!r.ambiguous)){if(navigator.vibrate)navigator.vibrate(60);$("againBtn").hidden=false;loopT=null;setStatus("Card read. Scan again to read another.");return}}else streak={key:null,n:0}}tick()},Math.max(120,Math.min(1200,scanMs)))}
+const isFinal=r=>r.status==="event"||r.status==="personal";
+const resultKey=r=>r.status==="event"?"e|"+r.entry.createdAt+"|"+r.entry.title+"|"+r.people.map(p=>p.present?1:0).join(""):"p|"+r.cands.map(c=>c.reg).join(",");
+$("photoIn").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f)return;stopCamera();video.hidden=true;
+  const url=URL.createObjectURL(f);photo.onload=()=>{$("viewerEmpty").hidden=true;photo.hidden=false;const fr=prepare(photo);if(!fr){setStatus("Couldn't read that image.");return}runScan(fr,false);$("againBtn").hidden=false};photo.onerror=()=>setStatus("Couldn't open that image. Try a JPG or PNG.");photo.src=url});
+function runScan(fr,live){lastFrame=fr;if(busy)return null;busy=true;let r;
+  try{r=scanFrame(fr)}catch(err){console.error(err);r={status:"error",message:"Something went wrong while reading the card."}}finally{busy=false}
+  drawOverlay(fr,r);showDebug(r);
+  if(isFinal(r)||r.status==="loose"){renderResult(r)}else if(!live){$("result").hidden=true}
+  if(!isFinal(r)&&r.status!=="loose")setStatus(r.message||"");else if(!live)setStatus("Card read.");
+  if(typeof window.__onScan==="function")window.__onScan(r);
+  return r}
+function clearOverlay(){overlay.getContext("2d").clearRect(0,0,overlay.width,overlay.height)}
+function drawOverlay(fr,r){const vw=$("viewer").clientWidth,vh=$("viewer").clientHeight,dpr=window.devicePixelRatio||1;overlay.width=vw*dpr;overlay.height=vh*dpr;const ctx=overlay.getContext("2d");ctx.clearRect(0,0,overlay.width,overlay.height);
+  if(!r||!r.quad)return;const sc=Math.min(vw/fr.w,vh/fr.h),ox=(vw-fr.w*sc)/2,oy=(vh-fr.h*sc)/2;ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.strokeStyle=isFinal(r)?"#7BC79A":"#E0A54A";ctx.lineWidth=3;ctx.beginPath();r.quad.forEach((p,i)=>{const x=ox+p[0]*sc,y=oy+p[1]*sc;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.stroke()}
+function fmtTime(t){if(!t)return "";const [h,m]=t.split(":").map(Number);if(isNaN(h))return t;return ((h%12)||12)+":"+String(m||0).padStart(2,"0")+(h<12?" AM":" PM")}
+function fmtDate(d){if(!d)return "";const x=new Date(d+"T00:00:00");return isNaN(x)?d:x.toLocaleDateString([], {year:"numeric",month:"long",day:"numeric"})}
+function renderResult(r){const box=$("result");box.hidden=false;let h="";
+  if(r.status==="event"){const e=r.entry,inp=e.inputs,ps=r.people,here=ps.filter(p=>p.present),n=ps.length;
+    let mode;if(r.brightBg)mode="Event found. Who is here can't be read on a light surface.";else if(r.noSlots)mode="This card was made without ID slots, so it can't show who is here.";
+    else if(here.length===n)mode="Everyone is here. All "+n+" voices are unlocked.";
+    else if(here.length===1)mode="Remembering alone: this is "+escapeHtml(here[0].name)+"'s card. Only their voice is unlocked.";
+    else if(here.length===0)mode="No IDs are filled. Check that the card lies on a dark surface and the whole card is in view.";
+    else mode="Remembering together: "+here.length+" of "+n+" people are here. Their voices are unlocked.";
+    h+='<h2>Event card</h2><p class="title">'+escapeHtml(fmtDate(inp.date))+(inp.time?" · "+escapeHtml(fmtTime(inp.time)):"")+'</p><p class="mode">'+mode+'</p>';
+    if(r.brightBg)h+='<p class="warn">The card lies on a light surface, where empty holes look the same as filled IDs. Put it on something dark to see who is here.</p>';
+    if(r.ambiguous)h+='<p class="warn">This card looks almost the same as "'+escapeHtml(r.ambiguous.title)+'". Hold the camera steady and scan again to be sure.</p>';
+    h+='<div class="people">';
+    ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+' · '+escapeHtml(p.dur)+' s recording</div></div>'+
+      '<span class="badge '+(pres?'here':'away')+'">'+(pres===null?(r.brightBg?'unknown':'no slot'):pres?'here':'not here')+'</span>'+
+      (pres&&p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)?'<audio controls preload="none" src="'+escapeHtml(p.audio)+'"></audio>':'')+'</div>'});
+    h+='</div>';
+    const unlocked=here.filter(p=>p.audio);
+    if(unlocked.length>1)h+='<div class="row"><button class="btn primary" id="playAll">Play voices in speaking order</button></div>';
+    if(here.length&&!unlocked.length)h+='<p class="note">No voice files are linked to this event yet, so there is nothing to play. The archive stores each recording\'s length and loudness only.</p>';
+  }else if(r.status==="personal"){
+    h+='<h2>Personal ID card</h2>';
+    if(r.cands.length===1){const c=r.cands[0];h+='<p class="title">ID #'+c.reg+(c.names.length?" · "+escapeHtml(c.names.join(", ")):"")+'</p>'+(c.names.length?'':'<p class="note">This ID isn\'t in the archive yet.</p>')}
+    else{h+='<p class="mode">This pattern reads the same at several turns of the card. It could be:</p><div class="people">'+r.cands.slice(0,8).map(c=>'<div class="person"><span class="order">#</span><div><div class="n">ID #'+c.reg+'</div><div class="m">'+escapeHtml(c.names.join(", ")||"not in the archive")+'</div></div><span></span></div>').join("")+'</div><p class="note">Hold the card upright, with the same side up as when it was printed, or add the person to the archive.</p>'}
+  }else if(r.status==="loose"){
+    h+='<h2>Event card not in the archive</h2><p class="mode">The visible IDs read as:</p>';
+    r.readings.slice(0,4).forEach((rd,i)=>{h+='<p class="mono">'+(r.readings.length>1?"Reading "+(i+1)+": ":"")+rd.map(f=>"#"+f.reg+(f.names.length?" "+f.names.join("/"):"")).join(" · ")+'</p>'});
+    if(r.readings.length>1)h+='<p class="note">The card\'s turn can\'t be told apart without the archive, so each reading is a possible way up.</p>';
+    h+='<p class="note">To see the date and play voices, import the archive that has this event.</p>';
+  }
+  box.innerHTML=h;
+  const pa=$("playAll");if(pa)pa.onclick=()=>playSequence(r.people.filter(p=>p.present&&p.audio))}
+function playSequence(list){const els=[...document.querySelectorAll("#result audio")];if(!els.length)return;let i=0;const next=()=>{if(i>=els.length)return;const a=els[i++];a.onended=next;a.play().catch(()=>{})};next()}
+function showDebug(r){const c=$("dbgRect"),ctx=c.getContext("2d");ctx.clearRect(0,0,c.width,c.height);let t="";
+  if(r.norm){const n=r.norm,img=ctx.createImageData(n.W,n.Hp);for(let i=0;i<n.n.length;i++){const v=n.n[i]*255;img.data[4*i]=img.data[4*i+1]=img.data[4*i+2]=v;img.data[4*i+3]=255}
+    const tmp=document.createElement("canvas");tmp.width=n.W;tmp.height=n.Hp;tmp.getContext("2d").putImageData(img,0,0);c.height=Math.round(c.width*n.Hp/n.W);ctx.drawImage(tmp,0,0,c.width,c.height);
+    const k=c.width;(r.slots||[]).forEach(s=>{ctx.strokeStyle=s.present?"#7BC79A":"#F08A80";ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.x*k,s.y*k,s.S*k*1.2,0,Math.PI*2);ctx.stroke()})}
+  t+="status: "+r.status+"\n";if(r.how)t+="found by: "+r.how+"\n";if(r.score!=null)t+="match: "+r.score.toFixed(3)+"\n";if(r.k!=null)t+="turn: "+r.k+"\n";if(r.norm)t+="contrast: "+r.norm.contrast.toFixed(2)+"\n";if(r.bg!=null)t+="surface: "+r.bg.toFixed(2)+"\n";
+  if(r.slots)t+="ID fill: "+r.slots.map(s=>s.fill.toFixed(2)).join(" ")+"\n";if(r.scores)t+="best event "+(r.scores.event??"–")+" / personal "+(r.scores.personal??"–")+"\n";
+  $("dbgText").textContent=t}
+
+window.TQRScan={scanImage:src=>{const fr=prepare(src);return fr?scanFrame(fr):null},marks:src=>{const fr=prepare(src);const m=findMarks(fr.det.g,fr.det.w,fr.det.h);return {m,cands:findMarks.last,f:fr.f}},loadArchive,setArchive:async a=>{try{localStorage.setItem(ARCH_SCAN_KEY,JSON.stringify(a))}catch(e){}await loadArchive()},TH,
+  core:{compile,eventScene,personalScene,rasterSync,simVoice,ST,solveH,applyH,withMachine,cleanMachine,cleanFab,glyphNodes,contentTop,printW,get MC(){return MC}}};
+loadArchive();
+</script>
+</body>
+</html>

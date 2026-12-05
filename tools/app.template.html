@@ -1,0 +1,895 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>TangibleQR</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE warm, editorial, quiet: a personal museum, not a networking app
+   IDEA a collectible printed archive: paper, ink, museum labels, accession numbers, a floor plan as information art
+   PICTURE organic ink glyphs from the TangibleQR cards, sitting on a venue plan whose contours are the Topography of Encounters
+   COLOUR paper #F5F3ED, ink #171717, stone #E7E4DC, graphite #66645F, rule #D3CFC5; colour arrives only through each event's palette
+   TYPE Syne 700-800 for display, Inter 400-600 for UI, IBM Plex Mono for numbers, dates and codes
+   LAYOUT laptop: phone-size app beside a brief with screen jumps; phone: full-screen app with Museum, Scan, Profile */
+:root{color-scheme:light;--paper:#F5F3ED;--ink:#171717;--stone:#E7E4DC;--graphite:#66645F;--rule:#D3CFC5;--card:#FBFAF6;--disp:Syne,Inter,system-ui,sans-serif;--ui:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+html,body{height:100%}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--stone);color:var(--ink);font:16px/1.5 var(--ui);overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+.wrap{min-height:100%;display:grid;grid-template-columns:minmax(0,420px) minmax(0,360px);gap:64px;justify-content:center;align-items:center;padding:24px max(5vw,16px)}
+.app{position:relative;height:min(880px,calc(100svh - 48px));background:var(--paper);border:1.5px solid var(--ink);border-radius:28px;overflow:hidden;display:flex;flex-direction:column}
+@media(max-width:979px){body{background:var(--paper)}.wrap{display:block;padding:0}.side{display:none}.app{height:100svh;height:100dvh;border:0;border-radius:0;max-width:560px;margin:0 auto}}
+.side .mark{width:76px;height:76px;background:var(--paper);border-radius:18px;display:grid;place-items:center;margin-bottom:22px}
+.side .mark svg{width:56px;height:56px}
+.side h1{font:800 54px/1 var(--disp);letter-spacing:-.03em;margin:0}
+.side .tag{font-size:19px;margin:10px 0 22px}
+.princ{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:15px}
+.princ b{font-weight:600}
+.side h2{font:600 14px/1.2 var(--ui);color:var(--graphite);margin:24px 0 10px}
+.side p{font-size:15px;color:var(--graphite);margin:0}
+.jump{display:flex;flex-wrap:wrap;gap:6px}
+.jump button{min-height:36px;padding:6px 13px;border:1px solid var(--ink);border-radius:999px;background:transparent;font-size:14px;cursor:pointer}
+.jump button:hover{background:var(--paper)}
+.real{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14.5px}
+.real dt{font-weight:600}
+.real dd{margin:0;color:var(--graphite)}
+.bar{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;min-height:56px;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 4px}
+.bar .t{text-align:center;font:500 13px/1.2 var(--mono);color:var(--graphite);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .wm{font:800 17px/1 var(--disp);letter-spacing:-.02em;color:var(--ink);display:inline-flex;gap:7px;align-items:center}
+.bar .wm svg{width:22px;height:22px}
+.ib{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:50%;cursor:pointer;padding:0}
+.ib:hover{background:var(--stone)}
+.ib svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.view{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:6px max(22px,env(safe-area-inset-left,0px)) 40px}
+.nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-top:1px solid var(--rule);padding:8px 18px calc(8px + env(safe-area-inset-bottom,0px));background:var(--paper)}
+.nav button{position:relative;justify-self:center;display:grid;place-items:center;width:56px;height:52px;border:0;background:none;color:var(--graphite);cursor:pointer;padding:0;border-radius:14px}
+.nav button:hover{background:var(--stone)}
+.nav button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nav button[aria-current=page]{color:var(--ink)}
+.nav button[aria-current=page]::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--ink)}
+.nav .scanb{width:62px;height:62px;border-radius:50%;background:var(--ink);color:var(--paper)}
+.nav .scanb:hover{background:#000}
+.nav .scanb[aria-current=page]{color:var(--paper)}
+.nav .scanb[aria-current=page]::after{display:none}
+.nav .scanb svg{width:27px;height:27px;stroke:var(--paper);stroke-width:1.9}
+.d1{font:800 38px/1.03 var(--disp);letter-spacing:-.025em;margin:0}
+.d2{font:800 29px/1.06 var(--disp);letter-spacing:-.02em;margin:0}
+.d3{font:700 20px/1.15 var(--disp);letter-spacing:-.01em;margin:0}
+.d1,.d2,.d3,.quote,.prompt,.b-name,.side h1{transform:scaleX(.85);transform-origin:0 50%;width:117.65%}
+.welcome h1.wm,.day h3{transform:scaleX(.85)}
+.welcome .d1{transform-origin:50% 50%;width:auto}
+.day h3{transform-origin:0 50%}
+.bar .wm span{display:inline-block;transform:scaleX(.85);transform-origin:0 50%;margin-right:-.95em}
+.mono{font-family:var(--mono);font-weight:500}
+.meta{color:var(--graphite);font-size:15.5px;margin:6px 0 0}
+.fine{color:var(--graphite);font-size:14px;margin:10px 0 0}
+.lab{font:600 14.5px/1.2 var(--ui);margin:30px 0 10px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;padding:12px 22px;border:1.5px solid var(--ink);border-radius:999px;background:transparent;font:600 16px/1.2 var(--ui);cursor:pointer;text-decoration:none;margin-top:10px;color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--paper)}
+.btn.pri:hover{background:#000}
+.btn:not(.pri):not(.txt):hover{background:var(--stone)}
+.btn.txt{border-color:transparent;min-height:46px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+.btn.sm{width:auto;min-height:44px;padding:8px 18px;font-size:15px;margin:0}
+.btn svg{width:17px;height:17px;fill:currentColor;flex:none}
+.btn svg.st{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px}
+.link{border:0;background:none;padding:0;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+:focus-visible{outline:2.5px solid var(--ink);outline-offset:3px}
+.chip{min-height:44px;padding:8px 16px;border:1px solid var(--rule);border-radius:999px;background:transparent;font:500 15px/1.2 var(--ui);cursor:pointer;white-space:nowrap}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*max(22px,env(safe-area-inset-left,0px)));padding:2px max(22px,env(safe-area-inset-left,0px))}
+.chips.scroll::-webkit-scrollbar{display:none}
+.chips.scroll .chip{flex:none}
+label{display:grid;gap:6px;font:500 14.5px/1.2 var(--ui);margin-top:16px}
+input,textarea{width:100%;font:400 16px/1.4 var(--ui);padding:13px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--card)}
+input:focus,textarea:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 1px var(--ink)}
+textarea{resize:vertical}
+.err{font-weight:600;font-size:14px;margin:10px 0 0;min-height:1px}
+.landing{position:relative;isolation:isolate}
+.landing>*:not(.lp-art){position:relative;z-index:1}
+.lp-art{position:absolute;z-index:0;top:-6px;bottom:-40px;left:calc(-1*max(22px,env(safe-area-inset-left,0px)));right:calc(-1*max(22px,env(safe-area-inset-left,0px)));pointer-events:none;overflow:hidden}
+.lp-art svg{display:block;width:100%;height:100%}
+.lp-art .ln path{fill:none;stroke-width:.7;vector-effect:non-scaling-stroke}
+.lp-art .ln{transform-box:fill-box;transform-origin:center;animation:inkspread 2.6s cubic-bezier(.2,.7,.2,1) both}
+@keyframes inkspread{from{transform:scale(.86);opacity:0}to{transform:none;opacity:1}}
+.welcome{min-height:100%;display:grid;align-content:center;justify-items:center;text-align:center;padding:12px 0 24px}
+.welcome .hero{width:min(66%,250px);aspect-ratio:1;display:block;margin-bottom:6px}
+.welcome .hero.sm{width:min(48%,170px)}
+.welcome h1.wm{font:800 46px/1 var(--disp);letter-spacing:-.035em;margin:6px 0 12px}
+.welcome .tag{font-size:18px;color:var(--graphite);margin:0 0 34px}
+.welcome .acts{width:100%;max-width:330px}
+.hero .ring path{fill:none;stroke:var(--ink)}
+.hero .ink{transform-box:fill-box;transform-origin:center;animation:bloom 1.1s cubic-bezier(.2,.8,.2,1) both}
+.wall{display:flex;flex-wrap:wrap;gap:4px 6px;margin:20px 0 0}
+.wall svg{width:34px;height:34px}
+.covers{display:grid;gap:30px;margin-top:26px}
+.cover{display:grid;width:100%;text-align:left;border:0;padding:30px 28px 24px;border-radius:20px;background:var(--cbg);color:var(--cfg);cursor:pointer;transition:transform .2s}
+.cover:hover{transform:translateY(-2px)}
+.cover .art{display:block}
+.cover .art svg{display:block;width:100%;height:auto}
+.cover .nm{font:700 clamp(44px,13vw,60px)/1 var(--ui);letter-spacing:-.025em;margin-top:30px}
+.cover .ft{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font:400 17px/1.2 var(--ui)}
+.cover .ft svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.empty{border-top:1px solid var(--ink);margin-top:26px;padding-top:18px}
+.evno{font:400 15px/1.2 var(--ui);color:var(--graphite);margin:6px 0 10px}
+.evhead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.evhead .evt{font:500 38px/1.05 var(--ui);letter-spacing:-.025em;margin:0}
+.evhead .pl{font:400 15px/1.3 var(--ui);color:var(--graphite);margin:8px 0 0}
+.evhead .mark{width:46px;height:46px;flex:none;margin-top:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:#EAE7E0;border-radius:999px;padding:4px;margin-top:22px}
+.seg button{min-height:42px;border:0;border-radius:999px;background:none;font:400 15px/1 var(--ui);color:var(--graphite);cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:500;box-shadow:0 1px 3px rgba(23,23,23,.08)}
+.days{display:flex;gap:8px;margin-top:16px}
+.days .chip{min-height:38px;padding:6px 12px;border:0;background:#EAE7E0;font:400 14.5px/1 var(--ui);color:#4A4844}
+.days .chip:hover{background:#E0DDD5}
+.days .chip[aria-pressed=true]{background:var(--ink);color:#fff}
+.mapwrap{position:relative;margin:18px -6px 0}
+.mapwrap svg{display:block;width:100%;height:auto;overflow:visible}
+.room rect{fill:#FDFCF9}
+.rlab text{font:400 10.5px var(--ui);letter-spacing:.02em;fill:#75726B}
+.rip-soft{pointer-events:none}
+.rip-ring path{fill:none;stroke-width:.7;vector-effect:non-scaling-stroke}
+.dots circle{stroke:none}
+.node{cursor:pointer;transition:opacity .4s}
+.node .hit{fill:transparent}
+.node .halo{fill:none;stroke:var(--ink);stroke-width:1;opacity:0;transition:opacity .25s}
+.node:focus{outline:none}
+.node:focus .halo,.node:hover .halo{opacity:.5}
+.dim{opacity:.15}
+.gly{transform-box:fill-box;transform-origin:center}
+.node.arrive .gly{animation:bloom .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes bloom{from{transform:scale(.15);opacity:0}55%{opacity:1}to{transform:scale(1)}}
+.rip-ring.arrive{transform-box:fill-box;transform-origin:center;animation:spread 2.2s cubic-bezier(.2,.7,.2,1) .5s both}
+@keyframes rip{0%{transform:scale(1);opacity:.5}100%{transform:scale(3.6);opacity:0}}
+@keyframes spread{from{transform:scale(.35);opacity:0}to{transform:scale(1);opacity:1}}
+.mapnote{position:absolute;left:16px;top:10px;right:16px;display:flex;justify-content:space-between;gap:8px;align-items:center;background:#fff;border-radius:999px;padding:4px 4px 4px 14px;font-size:14px;box-shadow:0 1px 4px rgba(23,23,23,.1)}
+.mapnote button{min-height:34px;border:0;background:var(--ink);color:#fff;border-radius:999px;padding:0 14px;font-weight:500;font-size:13.5px;cursor:pointer}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px}
+.tool{display:grid;justify-items:center;gap:8px;border:0;background:none;cursor:pointer;font:400 14px/1.2 var(--ui);color:var(--ink);padding:4px 0}
+.tool i{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:#EAE7E0;transition:background .2s}
+.tool i svg{width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover i{background:#E0DDD5}
+.tool[aria-pressed=true] i{background:var(--ink)}
+.tool[aria-pressed=true] i svg{stroke:#fff}
+.rp{margin-top:14px;border-top:1.5px solid var(--ink);padding-top:14px}
+.rp .now{display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:center;min-height:62px}
+.rp .now svg{width:52px;height:52px}
+.rp .now .k{display:block;font:500 13px/1.3 var(--mono);color:var(--graphite)}
+.rp .now b{display:block;font:700 19px/1.15 var(--disp)}
+.rp .now span.r{display:block;font-size:14px;color:var(--graphite)}
+.rp input[type=range]{width:100%;height:40px;margin:8px 0 4px;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--ink)}
+.rp .bt{display:flex;align-items:center;gap:8px}
+.round{width:48px;height:48px;border-radius:50%;border:1px solid var(--rule);background:transparent;display:grid;place-items:center;cursor:pointer;flex:none}
+.round:hover{border-color:var(--ink)}
+.round svg{width:17px;height:17px;fill:var(--ink)}
+.round.big{width:58px;height:58px;background:var(--ink);border-color:var(--ink)}
+.round.big svg{fill:var(--paper)}
+.rp .done{margin-left:auto}
+.search{margin-top:16px}
+.day{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:26px 0 2px}
+.day h3{font:700 18px/1.2 var(--disp);margin:0}
+.day span{font:400 13px var(--mono);color:var(--graphite)}
+.mo{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:start;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--rule);padding:14px 0;cursor:pointer}
+.mo:hover .th{outline:1px solid var(--ink)}
+.mo .th{width:56px;height:56px;background:var(--stone);border-radius:2px;display:grid;place-items:center;overflow:hidden}
+.mo .th img{width:100%;height:100%;object-fit:cover;filter:grayscale(1)}
+.mo .th svg{width:44px;height:44px}
+.mo .k{display:block;font:500 13px/1.2 var(--mono);color:var(--graphite)}
+.mo b{display:block;font-weight:600;font-size:16px;margin-top:2px}
+.mo .ex{display:block;font-size:14.5px;margin-top:3px}
+.mo .wh{display:block;font:400 13px/1.3 var(--mono);color:var(--graphite);margin-top:5px}
+.mo .ind{display:flex;gap:6px;padding-top:2px}
+.mo .ind svg{width:17px;height:17px;stroke:var(--graphite);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.into{margin-top:14px}
+.scanbox{position:relative;aspect-ratio:1;background:var(--stone);border-radius:3px;margin-top:16px;display:grid;place-items:center;overflow:hidden}
+.scanbox .corners{position:absolute;inset:0;width:100%;height:100%}
+.scanbox .breath{width:34%;opacity:.22;animation:breath 2.8s ease-in-out infinite alternate}
+.scanbox .breath svg{display:block;width:100%;height:auto}
+@keyframes breath{from{transform:scale(.9)}to{transform:scale(1.05)}}
+.scanbox p{position:absolute;bottom:16px;left:16px;right:16px;margin:0;text-align:center;font-size:14.5px}
+.scanbox.live{background:#171717;aspect-ratio:3/4}
+.scanbox.live .corners g{stroke:var(--paper)}
+.scanbox.live .breath{opacity:.5}
+.scanbox.live .breath path{fill:var(--paper)}
+.scanbox.live p{color:var(--paper);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.scanbox video,.scanbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scanacts{display:flex;gap:10px;margin-top:14px}
+.scanacts .btn{margin:0;flex:1}
+.scanacts .btn.sm{flex:none}
+.demo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.demo button{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:center;text-align:left;padding:10px;border:1px solid var(--rule);border-radius:4px;background:var(--card);cursor:pointer;min-height:62px}
+.demo button:hover{border-color:var(--ink)}
+.demo svg{width:40px;height:40px}
+.demo b{font-size:14.5px;font-weight:600;line-height:1.2;display:block}
+.demo span{font-size:13px;color:var(--graphite);line-height:1.2;display:block;margin-top:2px}
+.badgetag{display:inline-block;font:500 13px var(--mono);border:1px solid var(--ink);border-radius:999px;padding:2px 10px;margin-left:6px;vertical-align:2px}
+.kept{text-align:center;padding-top:8px}
+.kept .art{position:relative;width:176px;height:176px;margin:4px auto 6px}
+.kept .art>svg{position:absolute;inset:0;width:100%;height:100%}
+.kept .art .g{animation:bloom 1s cubic-bezier(.2,.8,.2,1) both}
+.kept .art .ring{transform-origin:center;opacity:0;animation:rip 2.6s ease-out both}
+.kept .art .ring path{fill:none;stroke:var(--ink);stroke-width:1;vector-effect:non-scaling-stroke}
+.kept .k{font:500 13px/1.4 var(--mono);color:var(--graphite);margin:14px 0 0}
+.kept .who{font-size:16px;margin:4px 0 0}
+.prev{display:flex;gap:12px;align-items:center;margin-top:10px}
+.prev img{width:64px;height:64px;object-fit:cover;filter:grayscale(1);border-radius:2px}
+.ex-art{position:relative;margin-top:16px;background:var(--stone);aspect-ratio:4/3;display:grid;place-items:center;border-radius:2px;overflow:hidden}
+.ex-art>svg{width:56%;height:auto}
+.ex-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1)}
+.ex-who{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.ex-who b{display:block;font-weight:600;font-size:16px}
+.ex-who span{display:block;font-size:14.5px;color:var(--graphite)}
+.quote{font:700 23px/1.2 var(--disp);letter-spacing:-.01em;margin:22px 0 0}
+.printed{font-size:14.5px;color:var(--graphite);margin:8px 0 0}
+.mlabel{margin:20px 0 0;border-top:1.5px solid var(--ink);display:grid;grid-template-columns:auto 1fr;gap:9px 18px;padding-top:14px;font-size:15px}
+.mlabel dt{color:var(--graphite)}
+.mlabel dd{margin:0}
+.voice{border:1px solid var(--rule);border-radius:4px;padding:14px;margin-top:10px;background:var(--card)}
+.voice .vh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.voice .vh b{font-weight:600;font-size:15.5px}
+.pill{display:inline-flex;align-items:center;gap:5px;font:500 12.5px/1 var(--mono);color:var(--graphite);border:1px solid var(--rule);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.pill svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+.player{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;margin-top:12px}
+.play{width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);display:grid;place-items:center;cursor:pointer}
+.play svg{width:15px;height:15px;fill:var(--paper)}
+.wave{display:flex;align-items:center;gap:2px;height:34px}
+.wave i{flex:1 1 0;max-width:3px;border-radius:2px;background:var(--rule)}
+.wave i.on{background:var(--ink)}
+.dur{font:500 13px var(--mono);color:var(--graphite)}
+.tr{font-size:15px;margin:10px 0 0;line-height:1.45}
+.consent{display:flex;gap:10px;align-items:flex-start;font:400 14.5px/1.35 var(--ui);margin-top:12px}
+.consent input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--ink);padding:0}
+.rec{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;margin-top:12px}
+.rec label{margin:0}
+.mic{width:50px;height:50px;border-radius:50%;border:1px solid var(--ink);background:transparent;display:grid;place-items:center;cursor:pointer}
+.mic svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.mic[aria-pressed=true]{background:var(--ink);color:var(--paper);animation:pulse 1.2s ease-in-out infinite alternate}
+.mic:disabled{opacity:.35;cursor:not-allowed}
+@keyframes pulse{to{box-shadow:0 0 0 7px rgba(23,23,23,.12)}}
+.prof{display:grid;grid-template-columns:72px 1fr;gap:16px;align-items:center;margin-top:8px}
+.prof svg{width:72px;height:72px}
+.rowlist{border-top:1px solid var(--rule)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;width:100%;border:0;border-bottom:1px solid var(--rule);background:none;text-align:left;font:400 16px/1.3 var(--ui);cursor:pointer;padding:6px 0}
+.row:hover{background:var(--stone)}
+.row .mono{font-size:13px;color:var(--graphite)}
+.switch{width:46px;height:28px;border-radius:999px;background:var(--rule);position:relative;flex:none;transition:background .2s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+[aria-checked=true] .switch{background:var(--ink)}
+[aria-checked=true] .switch::after{transform:translateX(18px)}
+.machine{display:block;width:100%;max-width:280px;margin:6px auto 0}
+.prompt{font:700 22px/1.2 var(--disp);text-align:center;margin:14px 0 4px}
+.slot{position:relative;overflow:hidden;padding:14px 0 6px;margin:8px -6px 0}
+.slot::before{content:"";position:absolute;left:8%;right:8%;top:0;height:12px;background:var(--ink);border-radius:0 0 8px 8px;z-index:2}
+.badge{background:var(--card);border:1px solid var(--ink);width:min(100%,280px);aspect-ratio:5/7.4;margin:0 auto;border-radius:10px;padding:30px 18px 16px;display:flex;flex-direction:column;position:relative}
+.badge.printing{animation:print 2.1s steps(16) both}
+@keyframes print{from{transform:translateY(-104%)}to{transform:none}}
+.hole{position:absolute;top:12px;left:50%;width:54px;height:9px;margin-left:-27px;border-radius:6px;border:1px solid var(--ink)}
+.b-ev{font:500 12.5px/1.2 var(--mono);margin:0;color:var(--graphite)}
+.b-name{font:800 34px/1 var(--disp);letter-spacing:-.025em;margin:10px 0 4px}
+.b-aff{font-size:14.5px;margin:0}
+.b-line{font-size:14px;margin:10px 0 0;line-height:1.35}
+.b-plan{flex:1;position:relative;margin:10px -18px;opacity:.5;min-height:40px}
+.b-plan svg{position:absolute;inset:0;width:100%;height:100%}
+.b-foot{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:end}
+.b-foot svg{width:92px;height:92px}
+.b-foot p{margin:0;font-size:13px;color:var(--graphite);line-height:1.3}
+.segpill{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--ink);border-radius:999px;padding:3px;gap:3px;margin:14px auto 0;max-width:240px}
+.segpill button{min-height:40px;border:0;border-radius:999px;background:none;font:600 15px var(--ui);cursor:pointer}
+.segpill button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.otp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:20px 0 6px}
+.otp input{text-align:center;font:500 24px var(--mono);padding:12px 0}
+.sim{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px dashed var(--graphite);border-radius:6px;padding:12px 14px;margin-top:12px;font-size:14px}
+.sim .mono{font-size:19px;letter-spacing:.12em}
+.sheet{position:absolute;inset:0;background:rgba(23,23,23,.3);display:flex;align-items:flex-end;z-index:20}
+.sc{background:var(--paper);width:100%;max-height:88%;overflow-y:auto;border-radius:16px 16px 0 0;padding:6px 22px calc(26px + env(safe-area-inset-bottom,0px));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.sc .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.sgl{display:grid;gap:0;margin-top:10px;border-top:1px solid var(--rule)}
+.sgl button{display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;border:0;border-bottom:1px solid var(--rule);background:none;padding:12px 0;cursor:pointer;min-height:56px}
+.sgl b{font-weight:600}
+.sgl span{font-size:14px;color:var(--graphite);grid-column:1}
+.sgl em{font:500 13px var(--mono);font-style:normal;color:var(--graphite);grid-row:1/span 2;grid-column:2;align-self:center}
+.toast{position:absolute;left:16px;right:16px;bottom:92px;background:var(--ink);color:var(--paper);border-radius:10px;padding:12px 16px;font-weight:500;font-size:15px;z-index:30;text-align:center}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+label.btn{display:flex;margin-top:10px;font:600 16px/1.2 var(--ui)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+<aside class="side" aria-label="About TangibleQR">
+  <div class="mark" id="side-mark"></div>
+  <h1>TangibleQR</h1>
+  <p class="tag" style="color:var(--ink);font-size:19px;margin:10px 0 22px">Museum of encounters</p>
+  <ul class="princ"><li><b>Collect,</b> not connect</li><li><b>Curate,</b> not compete</li><li><b>Revisit,</b> not scroll</li><li><b>Personal,</b> not public</li></ul>
+  <h2>Ripples</h2>
+  <p>Each organic glyph is one encounter, and every encounter sends out ripples. Where you met more people, the ripples overlap and spread wider. Same venue. Different worlds.</p>
+  <h2>Jump to a screen</h2>
+  <div class="jump">
+    <button data-act="jump" data-to="welcome">Welcome</button>
+    <button data-act="jump" data-to="start">Get started</button>
+    <button data-act="jump" data-to="signup">Create account</button>
+    <button data-act="jump" data-to="verify">Verify</button>
+    <button data-act="jump" data-to="museum">Museum</button>
+    <button data-act="jump" data-to="map">Map</button>
+    <button data-act="jump" data-to="trail">Your trail</button>
+    <button data-act="jump" data-to="moments">Moments</button>
+    <button data-act="jump" data-to="memory">A moment</button>
+    <button data-act="jump" data-to="scan">Scan</button>
+    <button data-act="jump" data-to="kept">Moment kept</button>
+    <button data-act="jump" data-to="profile">Profile</button>
+    <button data-act="jump" data-to="machine">Badge machine</button>
+  </div>
+  <h2>In this prototype</h2>
+  <dl class="real">
+    <dt>Working</dt><dd>Scanning TangibleQR cards with the camera or a photo, guest mode, accounts on this device, joining events, collecting moments, selfies, voice-to-text notes, your trail, ripples, Shared ground, export</dd>
+    <dt>Simulated</dt><dd>Email verification, cloud sync, sample attendees, venues and sessions</dd>
+  </dl>
+</aside>
+
+<main class="app" id="app">
+  <header class="bar" id="bar"></header>
+  <div class="view" id="view"><p class="meta">Opening your museum…</p></div>
+  <nav class="nav" id="nav" hidden aria-label="Main">
+    <button data-act="go" data-to="museum" data-tab="museum" aria-label="Museum"><svg viewBox="0 0 24 24"><path d="M4 20V10a8 8 0 0116 0v10M3 20h18M9.5 20v-5.5a2.5 2.5 0 015 0V20"/></svg></button>
+    <button class="scanb" data-act="go" data-to="scan" data-tab="scan" aria-label="Scan a memory"><svg viewBox="0 0 24 24"><path d="M4 9V6.5A2.5 2.5 0 016.5 4H9M15 4h2.5A2.5 2.5 0 0120 6.5V9M20 15v2.5a2.5 2.5 0 01-2.5 2.5H15M9 20H6.5A2.5 2.5 0 014 17.5V15M7.5 12h9"/></svg></button>
+    <button data-act="go" data-to="profile" data-tab="profile" aria-label="Profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c1.2-3.6 3.8-5.4 7-5.4s5.8 1.8 7 5.4"/></svg></button>
+  </nav>
+  <div class="sheet" id="sheet" hidden></div>
+  <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+</main>
+</div>
+
+<script>
+/* ======== the TangibleQR reader: the generator's drawing code and the scanner engine, copied in by tools/build.js.
+   Edit generator/index.html and tools/scanner.template.html, then rebuild. ======== */
+window.TQREngine=(()=>{"use strict";
+/*@@CORE@@*/
+/*@@ENGINE@@*/
+return {prepare,scanFrame,loadArchive,importArchive,clearImported,ARCH,archive:()=>ARCHIVE,MAX_REG};
+})();
+</script>
+<script>
+{
+/* ================= basics ================= */
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='tangibleqr.v2';
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const view=$('#view'),bar=$('#bar'),nav=$('#nav'),sheet=$('#sheet');
+function hash(str){let h=2166136261;for(const c of String(str)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let s=(seed%2147483646)+1;return()=>(s=s*16807%2147483647)/2147483647}
+const F=v=>(Math.round(v*10)/10).toString();
+const pad3=n=>String(n).padStart(3,'0');
+const INK='#171717';
+const IC={
+ back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+ close:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+ mic:'<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
+ play:'<svg viewBox="0 0 24 24"><path d="M7 4.5l13 7.5-13 7.5z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>',
+ prev:'<svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5L9 12l11 7z"/></svg>',
+ next:'<svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5l11 7-11 7z"/></svg>',
+ audio:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg>',
+ photo:'<svg viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="17" height="12.5" rx="2"/><circle cx="12" cy="12.7" r="3.3"/><path d="M8.5 6.5l1.4-2h4.2l1.4 2"/></svg>',
+ lock:'<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>',
+ two:'<svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5M11 19c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5"/></svg>'
+};
+
+/* ================= organic glyph engine =================
+   Each person carries a glyph generated from their id: a few ink "people" (nodes) joined by tendrils,
+   sometimes a punched hole and a stray drop. The shape is the 0.5 iso-line of a smooth field. */
+function spec(seed){const r=rng(hash('glyph:'+seed));const N=[{x:.5,y:.5,r:.16+r()*.05}],S=[];const n=3+Math.floor(r()*3);
+ for(let i=1;i<n;i++){for(let k=0;k<24;k++){const pi=Math.floor(r()*N.length),p=N[pi],a=r()*6.2832,q={r:.085+r()*.075};const d=p.r+q.r+.015+r()*.06;q.x=p.x+Math.cos(a)*d;q.y=p.y+Math.sin(a)*d;
+  if(N.some(o=>Math.hypot(o.x-q.x,o.y-q.y)<(o.r+q.r)*1.0))continue;N.push(q);S.push({a:pi,b:N.length-1,r:.05+r()*.028});break}}
+ const D=[];if(r()<.55){const p=N[Math.floor(r()*N.length)],a=r()*6.2832,d=p.r+.075;D.push({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d,r:.036+r()*.016})}
+ let H=null;if(r()<.72){const b=N.reduce((m,o)=>o.r>m.r?o:m);H={x:b.x+(r()-.5)*b.r*.5,y:b.y+(r()-.5)*b.r*.5,r:b.r*.36}}
+ return fit(N,S,D,H)}
+function fit(N,S,D,H){let x0=9,y0=9,x1=-9,y1=-9;N.concat(D).forEach(o=>{x0=Math.min(x0,o.x-o.r);y0=Math.min(y0,o.y-o.r);x1=Math.max(x1,o.x+o.r);y1=Math.max(y1,o.y+o.r)});
+ const sc=Math.min(.74/(x1-x0),.74/(y1-y0),1.7),cx=(x0+x1)/2,cy=(y0+y1)/2,T=o=>o&&{x:.5+(o.x-cx)*sc,y:.5+(o.y-cy)*sc,r:o.r*sc};
+ return{N:N.map(T),S:S.map(s=>({a:s.a,b:s.b,r:s.r*sc})),D:D.map(T),H:T(H)}}
+/* the TangibleQR brand glyph, traced from the reference: a body with four round lobes */
+const BRAND=fit([{x:.48,y:.5,r:.15},{x:.12,y:.12,r:.17},{x:.55,y:.12,r:.168},{x:.87,y:.49,r:.16},{x:.49,y:.87,r:.16}],
+ [{a:0,b:1,r:.06},{a:0,b:2,r:.047},{a:0,b:3,r:.056},{a:0,b:4,r:.064}],[],null);
+function segD2(x,y,ax,ay,bx,by){const vx=bx-ax,vy=by-ay,L=vx*vx+vy*vy||1;let t=((x-ax)*vx+(y-ay)*vy)/L;t=t<0?0:t>1?1:t;const dx=x-ax-t*vx,dy=y-ay-t*vy;return dx*dx+dy*dy}
+function gfield(G,x,y){let f=0;for(const o of G.N){const dx=x-o.x,dy=y-o.y;f+=Math.exp(-(dx*dx+dy*dy)/(o.r*o.r))}
+ for(const s of G.S){const a=G.N[s.a],b=G.N[s.b];f+=Math.exp(-segD2(x,y,a.x,a.y,b.x,b.y)/(s.r*s.r))}
+ for(const o of G.D){const dx=x-o.x,dy=y-o.y;f+=Math.exp(-(dx*dx+dy*dy)/(o.r*o.r))}
+ if(G.H){const dx=x-G.H.x,dy=y-G.H.y;f-=1.7*Math.exp(-(dx*dx+dy*dy)/(G.H.r*G.H.r))}return f}
+/* marching squares that returns closed rings (grid border must be below t) */
+function rings(v,nx,ny,t){const W=nx+1,V=(i,j)=>v[j*W+i],pt=new Map(),adj=new Map();
+ const P=(e,i,j,h)=>{if(!pt.has(e)){let k;if(h){const a=V(i,j),b=V(i+1,j);k=(t-a)/(b-a);pt.set(e,[i+k,j])}else{const a=V(i,j),b=V(i,j+1);k=(t-a)/(b-a);pt.set(e,[i,j+k])}}return e};
+ const L=(a,b)=>{(adj.get(a)||adj.set(a,[]).get(a)).push(b);(adj.get(b)||adj.set(b,[]).get(b)).push(a)};
+ const off=(ny+1)*nx;
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=V(i,j)>t,b=V(i+1,j)>t,c=V(i+1,j+1)>t,d=V(i,j+1)>t;const code=(a<<3)|(b<<2)|(c<<1)|d;if(code===0||code===15)continue;
+  const Tp=()=>P(j*nx+i,i,j,1),Rt=()=>P(off+j*W+i+1,i+1,j,0),Bt=()=>P((j+1)*nx+i,i,j+1,1),Lf=()=>P(off+j*W+i,i,j,0);
+  switch(code){case 1:case 14:L(Lf(),Bt());break;case 2:case 13:L(Bt(),Rt());break;case 3:case 12:L(Lf(),Rt());break;case 4:case 11:L(Tp(),Rt());break;case 6:case 9:L(Tp(),Bt());break;case 7:case 8:L(Lf(),Tp());break;
+   case 5:{const m=(V(i,j)+V(i+1,j)+V(i+1,j+1)+V(i,j+1))/4>t;if(m){L(Lf(),Tp());L(Bt(),Rt())}else{L(Tp(),Rt());L(Lf(),Bt())}break}
+   case 10:{const m=(V(i,j)+V(i+1,j)+V(i+1,j+1)+V(i,j+1))/4>t;if(m){L(Tp(),Rt());L(Lf(),Bt())}else{L(Lf(),Tp());L(Bt(),Rt())}break}}}
+ const seen=new Set(),out=[];for(const e0 of adj.keys()){if(seen.has(e0))continue;const ring=[];let prev=null,cur=e0;while(cur!=null&&!seen.has(cur)){seen.add(cur);ring.push(pt.get(cur));const nb=adj.get(cur);const nx2=nb[0]!==prev?nb[0]:nb[1];prev=cur;cur=nx2}if(ring.length>3)out.push(ring)}return out}
+function ringPath(ring,s,ox=0,oy=0){const st=ring.length>48?2:1,p=[];for(let k=0;k<ring.length;k+=st)p.push([ox+ring[k][0]*s,oy+ring[k][1]*s]);const n=p.length;if(n<3)return'';
+ let d=`M${F(p[0][0])} ${F(p[0][1])}`;for(let k=0;k<n;k++){const a=p[(k-1+n)%n],b=p[k],c=p[(k+1)%n],e=p[(k+2)%n];d+=`C${F(b[0]+(c[0]-a[0])/6)} ${F(b[1]+(c[1]-a[1])/6)} ${F(c[0]-(e[0]-b[0])/6)} ${F(c[1]-(e[1]-b[1])/6)} ${F(c[0])} ${F(c[1])}`}return d+'Z'}
+const GP={},SP={},brandSeed='tangible-qr-brand';
+function getSpec(seed){return SP[seed]||(SP[seed]=seed===brandSeed?BRAND:spec(seed))}
+function gpath(seed){if(GP[seed])return GP[seed];const G=getSpec(seed),n=64,W=n+1,v=new Float32Array(W*W);
+ for(let j=1;j<n;j++)for(let i=1;i<n;i++)v[j*W+i]=gfield(G,i/n,j/n);return GP[seed]=rings(v,n,n,.5).map(r=>ringPath(r,100/n)).join('')}
+const gsvg=(seed,col,cls='')=>`<svg class="${cls}" viewBox="0 0 100 100" aria-hidden="true"><path d="${gpath(seed)}" fill="${col}" fill-rule="evenodd"/></svg>`;
+/* ripples shaped like one glyph, for the welcome mark and the kept screen */
+function glyphRipples(seed,{n=5,size=300,k=.54,base=.5}={}){const G=getSpec(seed),g=80,W=g+1,v=new Float32Array(W*W);
+ for(let j=1;j<g;j++)for(let i=1;i<g;i++){const x=(i/g-.5)/k+.5,y=(j/g-.5)/k+.5;let f=0;for(const o of G.N){const dx=x-o.x,dy=y-o.y,R=o.r*1.55;f+=Math.exp(-(dx*dx+dy*dy)/(R*R))}for(const s of G.S){const a=G.N[s.a],b=G.N[s.b],R=s.r*1.9;f+=Math.exp(-segD2(x,y,a.x,a.y,b.x,b.y)/(R*R))}for(const o of G.D){const dx=x-o.x,dy=y-o.y,R=o.r*1.6;f+=Math.exp(-(dx*dx+dy*dy)/(R*R))}v[j*W+i]=f}
+ let out='';for(let k2=0;k2<n;k2++){const t=base*Math.pow(.5,k2+1);out+=`<g stroke-opacity="${(.36-k2*.06).toFixed(2)}" stroke-width="1">`+rings(v,g,g,t).map(r=>`<path d="${ringPath(r,size/g)}"/>`).join('')+'</g>'}return out}
+
+/* ================= sample world (demonstration data) ================= */
+const VEN={
+ chi27:{w:360,h:460,box:[16,16,328,428],rooms:[
+  {id:'hall',n:'Hall A · Keynotes',x:16,y:16,w:204,h:124},{id:'coffee',n:'Coffee',x:228,y:16,w:116,h:62},{id:'reg',n:'Registration',x:228,y:86,w:116,h:54},
+  {id:'lobby',n:'Lobby',x:16,y:148,w:328,h:58},{id:'r301',n:'Room 301',x:16,y:214,w:104,h:84},{id:'r302',n:'Room 302',x:128,y:214,w:104,h:84},{id:'r303',n:'Room 303',x:240,y:214,w:104,h:84},
+  {id:'expo',n:'Posters & Demos',x:16,y:306,w:228,h:138},{id:'terrace',n:'Terrace',x:252,y:306,w:92,h:138}]},
+ mas834:{w:360,h:460,box:[16,16,328,428],rooms:[
+  {id:'atrium',n:'Atrium',x:16,y:16,w:328,h:110},{id:'lect',n:'Lecture hall',x:16,y:134,w:160,h:120},{id:'cafe',n:'Café',x:184,y:134,w:160,h:56},
+  {id:'studio',n:'Studio',x:184,y:198,w:160,h:56},{id:'shop',n:'Workshop',x:16,y:262,w:220,h:182},{id:'roof',n:'Roof deck',x:244,y:262,w:100,h:182}]}};
+const CAT={
+ CHI27:{code:'CHI27',name:'CHI 2027',dates:'May 10–14',short:'CHI ’27',cbg:'#2E497C',cfg:'#FFFFFF',place:'Pittsburgh',when:'10–14 May 2027',venue:'chi27',cover:'chi',start:+new Date(2027,4,10,8,0),end:+new Date(2027,4,14,18,0),
+  pal:['#2E497C','#F26968','#F6B52E','#E681AF','#F47A32'],ask:'What are you chasing at CHI 2027?'},
+ MAS834:{code:'MAS834',name:'MAS.834 Project 1 crit',dates:'Nov 10',short:'MAS.834',cbg:'#E7E4DC',cfg:'#171717',place:'MIT Media Lab',when:'10 Nov 2026',venue:'mas834',cover:'pins',start:+new Date(2026,10,10,12,0),end:+new Date(2026,10,10,19,0),
+  pal:['#A31F34','#171717','#5D6E78','#C29425'],ask:'What did you make for Project 1?'}};
+const SESS={
+ CHI27:{hall:['Opening keynote','Keynote: Bodies and machines','Keynote: Repair','Awards and keynote','Closing keynote'],r301:['Papers: Haptics','Papers: Accessible maps','Papers: Shape-change','Papers: Fabrication','Papers: Sound'],
+  r302:['Papers: AI and creativity','Papers: Health chatbots','Papers: Explainability','Papers: Learning','Papers: Play'],r303:['Papers: Privacy at home','Papers: Social VR','Papers: Privacy at home','Papers: Civic tech','Papers: Futures'],
+  expo:['Posters A','Posters B','Interactive demos','Student design competition','Demos and farewell'],coffee:'Coffee break',lobby:'Between sessions',reg:'Badge pickup',terrace:'Evening reception'},
+ MAS834:{atrium:'Project 1 crit',lect:'Guest lecture',cafe:'Break',studio:'Pin-up',shop:'Demos',roof:'After-party'}};
+const TAGS=['Tangible','Accessibility','AI','Health','Games','Visualization','Fabrication','Privacy','Education','Social','Sound','Civic'];
+const PEOPLE=[
+ {id:'p1',n:'Priya Raman',a:'Georgia Tech',t:['Tangible','Accessibility'],l:'Raised-dot maps for blind travellers'},
+ {id:'p2',n:'Kenji Mori',a:'University of Tokyo',t:['Tangible','Fabrication'],l:'Furniture that changes shape'},
+ {id:'p3',n:'Amara Okafor',a:'Carnegie Mellon',t:['Health','AI'],l:'Chatbots in community clinics'},
+ {id:'p4',n:'Sofia Alvarez',a:'Universidad de Chile',t:['Visualization','Education'],l:'Kids who knit their own bar charts'},
+ {id:'p5',n:'Hannah Weiss',a:'Aarhus University',t:['Fabrication','Tangible'],l:'Circuits you can knit'},
+ {id:'p6',n:'Daniel Kim',a:'Microsoft Research',t:['Accessibility','AI'],l:'Live captions for group calls'},
+ {id:'p7',n:'Omar Haddad',a:'UCL',t:['Privacy','Social'],l:'Who owns the smart speaker in a shared flat'},
+ {id:'p8',n:'Mei Lin',a:'Tsinghua University',t:['Visualization','Sound'],l:'Hearing a model’s confidence'},
+ {id:'p9',n:'Lukas Brandt',a:'TU Delft',t:['Games','Civic'],l:'Board games for climate town halls'},
+ {id:'p10',n:'Rosa Bianchi',a:'Politecnico di Milano',t:['Tangible','Education'],l:'Clay as a programming language'},
+ {id:'p11',n:'Tom Becker',a:'Stanford',t:['Games','AI'],l:'Game characters that remember you'},
+ {id:'p12',n:'Aisha Rahman',a:'University of Washington',t:['Accessibility','Health'],l:'Wheelchair routes from crowd photos'},
+ {id:'p13',n:'Jonas Lund',a:'KTH',t:['Privacy','Visualization'],l:'Seeing what your apps leak'},
+ {id:'p14',n:'Ines Duarte',a:'MIT Media Lab',t:['Tangible','Sound'],l:'Pin screens that hum'},
+ {id:'p15',n:'Theo Park',a:'Harvard GSD',t:['Fabrication','Civic'],l:'Benches cast from city sound maps'},
+ {id:'p16',n:'Nadia Sato',a:'MIT',t:['Tangible','Social'],l:'Split objects for friends far apart'}];
+/* [person, room, day, hour, minute, conversation title, private voice note, shared recording] */
+const SEED={
+ CHI27:[['p1','r301',0,10,40,'Raised dots at the bus stop','She mapped a whole transit station in raised dots. Ask about the bus-stop study.','We tested the map with twelve riders. The bus stop was where everyone got lost, so that is where the dots got bigger.'],
+  ['p2','coffee',0,15,10,'Tables that rearrange themselves','Shape-changing tables. Wants to visit the Media Lab in June.',''],
+  ['p3','r302',1,11,20,'Consent in a waiting room','Runs chatbot trials in clinics. Send her our consent cards.','Nobody reads a consent form in a waiting room. We started printing it on the back of the queue ticket.'],
+  ['p4','expo',1,16,30,'Bar charts you can knit','Her students knit bar charts. Poster 41, by the window.',''],
+  ['p5','expo',1,16,55,'A spool of conductive yarn','Knitted circuits. Offered to mail us conductive yarn.',''],
+  ['p6','lobby',2,9,35,'Captions for the whole room','Captions for group calls. Introduce him to Priya.',''],
+  ['p7','r303',2,14,5,'Who owns the speaker?','Who controls the speaker in a shared flat? Good question for our study.','In a shared flat the speaker belongs to whoever set it up. Everyone else is a guest in their own kitchen.'],
+  ['p8','terrace',2,19,20,'Listening to a model think','Turns model confidence into sound. We swapped playlists.',''],
+  ['p9','hall',3,9,10,'Board games at a town hall','Sat together at the keynote. Board games for climate town halls.','']],
+ MAS834:[['p14','atrium',0,13,20,'Pins that hum','Pin screens that hum. Wants our tactile code file.',''],
+  ['p15','shop',0,14,45,'Mould-release tips','Concrete benches. Swapped mould-release tips.',''],
+  ['p16','lect',0,16,10,'Objects for friends far apart','Split objects for friends far apart. Same theme as ours: absence.','When one half is missing, the object feels heavier. That is the part I want people to feel.'],
+  ['p5','cafe',0,17,30,'Knitted circuits, again','Visiting from Aarhus. Knitted circuits again.','']]};
+const pp=p=>({id:p.id,n:p.n,a:p.a,t:p.t.slice(),l:p.l});
+function place(id){const r=rng(hash(id)+7);return{fx:.18+r()*.64,fy:.2+r()*.6}}
+function seedEnc(code){const c=CAT[code];return SEED[code].map(([pid,room,d,h,m,title,voice,shared],i)=>{const p=PEOPLE.find(x=>x.id===pid),t=new Date(c.start);t.setDate(t.getDate()+d);t.setHours(h,m,0,0);
+ return{id:'e-'+code+'-'+pid,no:i+1,p:pp(p),room,t:+t,...place(pid+room),title,voice,shared:shared?{text:shared,consent:true}:null,note:'',selfie:null}})}
+function guestMuseum(){return{user:{id:'guest-alex',name:'Alex Rivera',email:'',aff:'Harvard GSD',line:'Badges that remember where we met',tags:['Tangible','Visualization','Social']},
+ events:[{code:'MAS834',encounters:seedEnc('MAS834')},{code:'CHI27',encounters:seedEnc('CHI27')}]}}
+
+/* ================= state ================= */
+function freshUI(){return{screen:'welcome',ev:null,v:'map',day:'all',topo:true,trail:false,tag:null,mem:null,kept:null,arrive:null,q:'',side:'front',printed:false}}
+let DB={accounts:{},guest:null,session:null,directory:{}},UI=freshUI();
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o){DB={accounts:o.accounts||{},guest:o.guest||null,session:o.session||null,directory:o.directory||{}};Object.assign(UI,o.ui||{});UI.arrive=null}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({...DB,ui:{screen:UI.screen,ev:UI.ev,v:UI.v,topo:UI.topo,mem:UI.mem,day:UI.day}}))}catch(e){toast('This device is out of space. Remove a selfie to keep collecting.')}}
+const data=()=>{const s=DB.session;if(!s)return null;return s.kind==='guest'?DB.guest:DB.accounts[s.email]||null};
+const isGuest=()=>DB.session&&DB.session.kind==='guest';
+const curEv=()=>{const D=data();return D?D.events.find(e=>e.code===UI.ev)||null:null};
+const colNo=ev=>{const D=data();const s=D.events.slice().sort((a,b)=>CAT[a.code].start-CAT[b.code].start);return s.indexOf(ev)+1};
+const colorOf=(ev,e)=>{const p=CAT[ev.code].pal;return p[(e.no-1)%p.length]};
+const fmt=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const fmtT=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit'});
+const fmtD=new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long'});
+const fmtDs=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric'});
+const when=t=>fmt.format(new Date(t));
+const dayIdx=(ev,t)=>Math.floor((t-CAT[ev.code].start)/864e5);
+const roomName=(code,id)=>(VEN[CAT[code].venue].rooms.find(r=>r.id===id)||{n:id}).n;
+function sessionAt(code,room,t){const s=(SESS[code]||{})[room];if(!s)return'';if(!Array.isArray(s))return s;const d=Math.floor((t-CAT[code].start)/864e5);return s[Math.max(0,Math.min(d,s.length-1))]}
+function nowFor(ev){const c=CAT[ev.code],last=Math.max(0,...ev.encounters.map(e=>e.t));const t=last?last+25*6e4:c.start+2*36e5;return Math.min(Math.max(t,c.start),c.end)}
+const sorted=ev=>ev.encounters.slice().sort((a,b)=>a.t-b.t);
+const visEnc=ev=>sorted(ev).filter(e=>UI.day==='all'||dayIdx(ev,e.t)===+UI.day);
+const findEnc=id=>{const ev=curEv();return ev?ev.encounters.find(e=>e.id===id):null};
+
+/* ================= map: floor plan, topography, glyphs, trail ================= */
+function pos(V,e){const r=V.rooms.find(x=>x.id===e.room)||V.rooms[0];return{x:r.x+22+(r.w-44)*e.fx,y:r.y+34+(r.h-52)*e.fy}}
+const RPC={};
+/* contours are offsets of the glyph's own silhouette (smooth distance field), drifting slightly as they spread */
+function ripplePaths(seed){if(RPC[seed])return RPC[seed];const G=getSpec(seed),g=84,W=g+1,span=3.6,o0=.5-span/2,v=new Float32Array(W*W).fill(-9),r=rng(hash('rip'+seed)),a=r()*6.28,b=r()*6.28,c=r()*6.28,k=.06;
+ for(let j=1;j<g;j++)for(let i=1;i<g;i++){const x=o0+i*span/g,y=o0+j*span/g;let sum=0;
+  for(const o of G.N)sum+=Math.exp(-(Math.hypot(x-o.x,y-o.y)-o.r)/k);
+  for(const q of G.S){const A=G.N[q.a],B=G.N[q.b];sum+=Math.exp(-(Math.sqrt(segD2(x,y,A.x,A.y,B.x,B.y))-q.r)/k)}
+  for(const o of G.D)sum+=Math.exp(-(Math.hypot(x-o.x,y-o.y)-o.r)/k);
+  let d=-k*Math.log(sum+1e-12);const w=Math.max(0,d)*(.11*Math.sin(4.6*x+a)+.09*Math.sin(3.9*y+b)+.07*Math.sin(3.3*(x-y)+c));v[j*W+i]=-(d+w)}
+ const lv=[.08,.2,.33,.47,.62,.78],toP=t=>rings(v,g,g,-t).map(rg=>ringPath(rg,100*span/g,100*o0,100*o0)).join('');
+ return RPC[seed]={rings:lv.map(toP),inner:toP(.26),outer:toP(.66)}}
+function rippleSVG(ev,V,e,z){const P=pos(V,e),col=colorOf(ev,e),R=ripplePaths(e.p.id),tx=`translate(${F(P.x-z/2)} ${F(P.y-z/2)}) scale(${z/100})`,dim=UI.tag&&!e.p.t.includes(UI.tag)?' dim':'',arr=UI.arrive===e.id&&!RM.matches?' arrive':'';
+ return `<g class="rip-soft${dim}" transform="${tx}" filter="url(#soft)"><path d="${R.outer}" fill="${col}" fill-opacity=".1"/><path d="${R.inner}" fill="${col}" fill-opacity=".16"/></g>
+ <g transform="${tx}"><g class="rip-ring${dim}${arr}">${R.rings.map((d,i)=>`<path d="${d}" stroke="${col}" stroke-opacity="${(.62-i*.085).toFixed(2)}"/>`).join('')}</g></g>`}
+const GZ=33;
+function nodeSVG(ev,V,e){const P=pos(V,e),z=GZ,col=colorOf(ev,e),gp=gpath(e.p.id),tx=`translate(${F(P.x-z/2)} ${F(P.y-z/2)}) scale(${z/100})`;
+ const dim=UI.tag&&!e.p.t.includes(UI.tag),arr=UI.arrive===e.id;
+ return `<g class="node${dim?' dim':''}${arr?' arrive':''}" data-act="memory" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(`${e.p.n}, ${roomName(ev.code,e.room)}, ${when(e.t)}`)}">
+ <circle class="halo" cx="${F(P.x)}" cy="${F(P.y)}" r="20"/>
+ <g transform="${tx}"><g class="gly"><path d="${gp}" fill="#FDFCF9" stroke="#FDFCF9" stroke-width="5.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><path d="${gp}" fill="${col}" fill-rule="evenodd" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></g>
+ <rect class="hit" x="${F(P.x-18)}" y="${F(P.y-18)}" width="36" height="36"/></g>`}
+function planSVG(ev,{encs=[],topo=false,trail=false,label=true,uid='m',slice=false,aria=true}={}){const c=CAT[ev.code],V=VEN[c.venue];
+ let s=`<svg viewBox="0 0 ${V.w} ${V.h}"${slice?' preserveAspectRatio="xMidYMid slice"':''} ${aria?`role="group" aria-label="${esc(c.name)} floor plan with ${encs.length} moments"`:'aria-hidden="true"'}><defs>
+ <filter id="room-${uid}" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy=".8" stdDeviation="1.1" flood-color="#5a4f3a" flood-opacity=".09"/></filter>
+ <filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="26"/></filter></defs>`;
+ s+=`<g class="room" filter="url(#room-${uid})">`+V.rooms.map(r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3.5"/>`).join('')+'</g>';
+ if(label)s+='<g class="rlab">'+V.rooms.map(r=>`<text x="${r.x+9}" y="${r.y+17}">${esc(r.n)}</text>`).join('')+'</g>';
+ if(aria){s+=`<g id="ripples">${topo?encs.map(e=>rippleSVG(ev,V,e,GZ)).join(''):''}</g><g class="dots" id="trail">${trail&&encs.length>1?trailSVG(ev,V,encs):''}</g><g class="nodes">${encs.map(e=>nodeSVG(ev,V,e)).join('')}</g>`}
+ return s+'</svg>'}
+/* chromatic dotted trail: evenly spaced dots along smooth curves, colour easing from one moment to the next */
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mix=(a,b,t)=>{const A=hx(a),B=hx(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')+')'};
+function trailSVG(ev,V,list){const p=list.map(e=>pos(V,e)),gap=5.8,clear=GZ*.62;let s='';
+ for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;
+  const P1={x:b.x+(c.x-a.x)/4,y:b.y+(c.y-a.y)/4},P2={x:c.x-(e.x-b.x)/4,y:c.y-(e.y-b.y)/4};
+  const pts=[];let L=0,prev=b;for(let k=0;k<=120;k++){const t=k/120,u=1-t,x=u*u*u*b.x+3*u*u*t*P1.x+3*u*t*t*P2.x+t*t*t*c.x,y=u*u*u*b.y+3*u*u*t*P1.y+3*u*t*t*P2.y+t*t*t*c.y;L+=Math.hypot(x-prev.x,y-prev.y);pts.push({x,y,L});prev={x,y}}
+  const n=Math.max(1,Math.round(L/gap)),c0=colorOf(ev,list[i]),c1=colorOf(ev,list[i+1]);let j=0;
+  for(let m=0;m<=n;m++){const tl=m/n*L;while(j<pts.length-1&&pts[j+1].L<tl)j++;const q=pts[j];
+   if(Math.hypot(q.x-b.x,q.y-b.y)<clear||Math.hypot(q.x-c.x,q.y-c.y)<clear)continue;s+=`<circle cx="${F(q.x)}" cy="${F(q.y)}" r="1.45" fill="${mix(c0,c1,tl/L)}"/>`}}
+ return s}
+
+/* ================= event covers ================= */
+function coverSVG(ev){const c=CAT[ev.code],list=sorted(ev);
+ if(c.cover==='chi'){const Y='#F6B52E',P='#E681AF',T='#F47A32',B=(x,w,top,col,bx,bw,btop)=>`<rect x="${x}" y="${top}" width="${w}" height="${186-top}" fill="${col}"/>${bw?`<rect x="${bx}" y="${btop}" width="${bw}" height="${top-btop+1}" fill="${col}"/>`:''}`;
+  return `<svg viewBox="0 0 340 186" aria-hidden="true">${B(12,86,103,Y,50,16,72)}${B(134,48,76,P,153,11,48)}${B(193,57,36,Y,215,12,10)}${B(273,67,74,Y,298,25,48)}${B(73,37,132,P)}${B(110,36,110,T)}${B(246,37,124,T)}</svg>`}
+ if(c.cover==='pins'){const G=list.length?getSpec(list[0].p.id):getSpec('mas834');let pins='';for(let j=0;j<8;j++)for(let i=0;i<17;i++){const x=12+i*19.2,y=12+j*23,u=(i+.5)/17,w=(j+.5)/8,up=gfield(G,.08+u*.84,.04+w*.92)>.45,red=up&&(i*7+j*3)%11===0;
+   pins+=`<circle cx="${F(x)}" cy="${F(y)}" r="${up?6.4:3}" fill="${red?'#A31F34':up?'#171717':'#BDB7AA'}"/>`}return `<svg viewBox="0 0 340 186" aria-hidden="true">${pins}</svg>`}
+ return `<svg viewBox="0 0 340 186" aria-hidden="true"></svg>`}
+
+/* ================= screens ================= */
+function heroSVG(small){return `<svg class="hero${small?' sm':''}" viewBox="0 0 300 300" aria-hidden="true"><g transform="translate(0 0) scale(3)"><path class="ink" d="${gpath(brandSeed)}" fill="${INK}" fill-rule="evenodd"/></g></svg>`}
+/* landing artwork: soft topography in the CHI palette, kept to the edges so the logo stays clear */
+function landingArt(){const pal=CAT.CHI27.pal,pools=[['p3',-6,150,150,pal[0],.2],['p7',372,96,120,pal[1],.5],['p12',350,430,84,pal[4],1],['p5',-14,690,140,pal[2],.35],['p9',356,760,170,pal[3],.75],['p16',150,860,96,pal[0],1.1]];
+ return `<div class="lp-art" aria-hidden="true"><svg viewBox="0 0 360 800" preserveAspectRatio="xMidYMid slice"><defs><filter id="lp-soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter></defs>${pools.map(([seed,x,y,z,col,dl])=>{const R=ripplePaths(seed),tx=`translate(${x-z/2} ${y-z/2}) scale(${z/100})`;
+  return `<g transform="${tx}"><g filter="url(#lp-soft)"><path d="${R.outer}" fill="${col}" fill-opacity=".09"/><path d="${R.inner}" fill="${col}" fill-opacity=".12"/></g><g class="ln" style="animation-delay:${dl}s">${R.rings.map((d,i)=>`<path d="${d}" stroke="${col}" stroke-opacity="${(.42-i*.06).toFixed(2)}"/>`).join('')}</g></g>`}).join('')}</svg></div>`}
+const SCREENS={
+welcome:()=>`<section class="welcome landing">${landingArt()}${heroSVG()}<h1 class="wm">TangibleQR</h1><p class="tag">Museum of encounters</p>
+ <div class="acts"><button class="btn pri" data-act="go" data-to="start">Get started</button><button class="btn txt" data-act="go" data-to="signin">Sign in</button></div></section>`,
+start:()=>`<section class="welcome">${heroSVG(true)}<h1 class="d1" style="margin-top:14px">Your story begins here.</h1><p class="meta" style="margin-bottom:28px">Keep the people you meet, one event at a time.</p>
+ <div class="acts"><button class="btn pri" data-act="go" data-to="signup">Continue with email</button><button class="btn" data-act="guest">Explore as a guest</button>
+ <p class="fine">Guests can try everything. A guest museum stays on this device.</p></div></section>`,
+signup:()=>`<form id="f-signup" novalidate><h1 class="d1">Create account</h1><p class="meta">One account holds every event you join, years from now and on any phone.</p>
+ <label for="su-name">Name<input id="su-name" autocomplete="name" value="${esc(UI.pending?.name)}"></label>
+ <label for="su-email">Email<input id="su-email" type="email" autocomplete="email" value="${esc(UI.pending?.email)}"></label>
+ <label for="su-pass">Password<input id="su-pass" type="password" autocomplete="new-password" minlength="8"></label>
+ <p class="err" id="su-err" role="alert"></p><button class="btn pri">Create account</button>
+ <p class="fine">Prototype simulation: the verification code appears on the next screen instead of in your inbox.</p>
+ <p class="fine">Already have an account? <button type="button" class="link" data-act="go" data-to="signin">Sign in</button></p></form>`,
+signin:()=>`<form id="f-signin" novalidate><h1 class="d1">Welcome back</h1><p class="meta">Sign in to walk back into your museum.</p>
+ <label for="si-email">Email<input id="si-email" type="email" autocomplete="email"></label>
+ <label for="si-pass">Password<input id="si-pass" type="password" autocomplete="current-password"></label>
+ <p class="err" id="si-err" role="alert"></p><button class="btn pri">Sign in</button>
+ <p class="fine">New here? <button type="button" class="link" data-act="go" data-to="signup">Create an account</button></p>
+ <p class="fine">Prototype simulation: accounts live on the device where they were created.</p></form>`,
+verify:()=>`<section><h1 class="d1">Check your email</h1><p class="meta">We sent a 6-digit code to <b>${esc(UI.pending?.email)}</b>.</p>
+ <div class="otp" role="group" aria-label="6-digit code">${[0,1,2,3,4,5].map(i=>`<input id="otp-${i}" inputmode="numeric" maxlength="1" autocomplete="${i?'off':'one-time-code'}" aria-label="Digit ${i+1}">`).join('')}</div>
+ <div class="sim"><span>Prototype simulation · your code</span><span class="mono">${esc(String(UI.pending?.code||'').replace(/(\d{3})/,'$1 '))}</span></div>
+ <p class="err" id="otp-err" role="alert"></p><button class="btn pri" data-act="verify">Verify</button><button class="btn txt" data-act="resend">Send a new code</button></section>`,
+museum:()=>{const D=data();const evs=D.events.slice().sort((a,b)=>CAT[b.code].start-CAT[a.code].start);
+ return `<section><h1 class="d1">Your museum</h1><p class="meta">Places you’ve been. People you’ve met.</p>
+ ${evs.length?`<div class="covers">${evs.map(ev=>{const c=CAT[ev.code],n=ev.encounters.length;return`<button class="cover" data-act="open" data-code="${ev.code}" style="--cbg:${c.cbg};--cfg:${c.cfg}" aria-label="${esc(c.name)}, ${n} encounters"><span class="art">${coverSVG(ev)}</span>
+  <span class="nm">${esc(c.short)}</span><span class="ft"><span>${n?n+(n>1?' encounters':' encounter'):'No encounters yet'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></span></button>`}).join('')}</div>`
+ :`<div class="empty"><h2 class="d3">Your story begins here.</h2><p class="meta">Join your first event with the code from your registration email.</p></div>`}
+ <button class="btn${evs.length?'':' pri'}" data-act="join" style="margin-top:28px">Join an event</button>
+ ${isGuest()?`<p class="fine">You’re exploring as a guest. <button class="link" data-act="go" data-to="signup">Create an account</button> to keep your museum.</p>`:''}</section>`},
+event:ev=>{const c=CAT[ev.code];const n=ev.encounters.length;
+ return `<section><p class="evno">Collection No. ${pad3(colNo(ev))}</p><div class="evhead"><div><h1 class="evt">${esc(c.name)}</h1><p class="pl">${esc(c.place)} · ${esc(c.dates)}</p></div>${sparkle(c.pal)}</div>
+ <div class="seg" role="group" aria-label="View"><button data-act="view" data-v="map" aria-pressed="${UI.v==='map'}">Map</button><button data-act="view" data-v="moments" aria-pressed="${UI.v==='moments'}">Moments</button></div>
+ <div id="evbody">${UI.v==='map'?mapBody(ev):momentsBody(ev)}</div></section>`},
+memory:ev=>{const e=findEnc(UI.mem);if(!e)return'';const c=CAT[ev.code],col=colorOf(ev,e),first=e.p.n.split(' ')[0],same=e.p.t.filter(t=>data().user.tags.includes(t)),sess=sessionAt(ev.code,e.room,e.t);
+ return `<section><p class="evno">Encounter No. ${pad3(e.no)} · Collection No. ${pad3(colNo(ev))}</p><h1 class="d2">A moment with ${esc(e.p.n)}</h1>
+ <div class="ex-art">${e.selfie?`<img src="${e.selfie}" alt="Selfie with ${esc(e.p.n)}">`:gsvg(e.p.id,col)}</div>
+ <div class="ex-who"><div><b>${esc(e.p.n)}</b><span>${esc(e.p.a)}</span></div><label class="btn sm" for="m-selfie" style="margin:0">${e.selfie?'Replace selfie':'Add a selfie'}</label><input class="vh" type="file" id="m-selfie" data-id="${esc(e.id)}" accept="image/*" capture="user"></div>
+ ${e.title?`<p class="quote">“${esc(e.title)}”</p>`:''}${e.p.l?`<p class="printed">Printed on ${esc(first)}’s card: ${esc(e.p.l)}</p>`:''}
+ <dl class="mlabel"><dt>Where we met</dt><dd>${esc(roomName(ev.code,e.room))}, ${esc(c.place)}</dd><dt>When we met</dt><dd class="mono" style="font-size:14.5px">${esc(when(e.t))}</dd>${sess?`<dt>Session</dt><dd>${esc(sess)} <span class="fine" style="font-size:13px">(sample)</span></dd>`:''}${same.length?`<dt>Shared ground</dt><dd>You both printed ${esc(same.join(' and '))}</dd>`:''}</dl>
+ <h2 class="lab">Voices</h2>
+ <div class="voice"><div class="vh"><b>Recorded together</b><span class="pill">${IC.two}Shared</span></div>
+  ${e.shared?player(e,'shared',e.shared.text)+`<p class="tr">${esc(e.shared.text)}</p><p class="fine" style="font-size:13px">${esc(first)} agreed to this recording. Only the two of you can hear it.</p>`
+  :`<p class="fine">Record a few words together, with permission. It is kept for both of you.</p><label class="consent"><input type="checkbox" id="m-consent" data-act="consent"> ${esc(first)} agreed to be recorded</label>
+   <div class="rec"><button class="mic" data-act="dictate" data-target="m-shared" aria-pressed="false" aria-label="Record together" id="m-sharedmic" disabled>${IC.mic}</button><label for="m-shared"><span class="vh">Shared recording</span><textarea id="m-shared" rows="2" placeholder="What did you say together?" disabled></textarea></label></div><button class="btn sm" data-act="saveshared" style="margin-top:8px" id="m-savesh" disabled>Keep recording</button>`}</div>
+ <div class="voice"><div class="vh"><b>Your private voice note</b><span class="pill">${IC.lock}Only you</span></div>
+  ${e.voice?player(e,'voice',e.voice)+`<p class="tr">${esc(e.voice)}</p>`:''}
+  <div class="rec"><button class="mic" data-act="dictate" data-target="m-voice" aria-pressed="false" aria-label="Record a private note">${IC.mic}</button><label for="m-voice"><span class="vh">Private voice note</span><textarea id="m-voice" rows="2" placeholder="Say or type what you want to remember">${esc(e.voice)}</textarea></label></div><button class="btn sm" data-act="savevoice" style="margin-top:8px">Save note</button></div>
+ <h2 class="lab">Reflections</h2><label for="m-note"><span class="vh">Reflections</span><textarea id="m-note" rows="3" placeholder="Anything you’d like to remember later. Private to you.">${esc(e.note)}</textarea></label><button class="btn sm" data-act="savenote" style="margin-top:8px">Save reflection</button>
+ <button class="btn txt" data-act="remove" style="margin-top:26px">Remove from my collection</button></section>`},
+scan:()=>{const D=data();if(!D.events.length)return`<section><h1 class="d1">Scan a memory</h1><div class="empty"><h2 class="d3">Join an event first</h2><p class="meta">Moments are kept inside the event where they happen.</p><button class="btn pri" data-act="join">Join an event</button></div></section>`;
+ if(!curEv())UI.ev=D.events[D.events.length-1].code;const ev=curEv(),met=new Set(ev.encounters.map(e=>e.p.id)),pool=PEOPLE.filter(p=>!met.has(p.id)).slice(0,6);
+ const live=!!(window.TQREngine&&window.isSecureContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+ return `<section><h1 class="d1">Scan a memory</h1>
+ ${D.events.length>1?`<div class="into"><p class="fine" style="margin:0 0 8px">Collecting into</p><div class="chips">${D.events.map(x=>`<button class="chip" data-act="into" data-code="${x.code}" aria-pressed="${x.code===UI.ev}">${esc(CAT[x.code].name)}</button>`).join('')}</div></div>`:''}
+ <div class="scanbox live" id="sc-box"><video id="sc-video" playsinline muted hidden></video><img id="sc-photo" alt="The photo being read" hidden>
+ <svg class="corners" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M10 30 C9 18 14 11 28 10"/><path d="M72 10 C86 11 91 18 90 30"/><path d="M90 70 C91 82 86 89 72 90"/><path d="M28 90 C14 89 9 82 10 70"/></g></svg>
+ <div class="breath" id="sc-idle">${gsvg(brandSeed,INK)}</div><p id="sc-msg" role="status" aria-live="polite">${live?'Lay the card on a dark surface and start the camera':'Lay the card on a dark surface and take a photo'}</p></div>
+ <div class="scanacts">${live?`<button class="btn pri" data-act="cam" id="sc-cam">${SC.stream?'Stop camera':'Start camera'}</button>`:''}<label class="btn${live?'':' pri'}" for="sc-file">${live?'Photo':'Take or choose a photo'}</label><input class="vh" type="file" id="sc-file" accept="image/*" capture="environment"><button class="btn sm" data-act="torch" id="sc-torch" hidden aria-pressed="false">Light</button></div>
+ ${window.TQREngine&&!window.isSecureContext?'<p class="fine">The live camera opens only on a secure (https) link. A photo works anywhere and opens the camera on a phone.</p>':''}
+ <p class="fine" id="sc-arch">${esc(SC.info)}</p>
+ <div class="rowlist" style="margin-top:12px"><label class="row" for="sc-arch-in"><span>Add a card archive from the generator</span><span class="mono">.json</span></label><input class="vh" type="file" id="sc-arch-in" accept=".json,application/json"></div>
+ <h2 class="lab">Demo scan <span class="badgetag">sample</span></h2><p class="fine" style="margin-top:0">No card with you? These sample attendees are standing nearby. Tap one to collect a moment.</p>
+ <div class="demo">${pool.map(p=>`<button data-act="demoscan" data-id="${p.id}" aria-label="Demo scan: ${esc(p.n)}">${gsvg(p.id,INK)}<span><b>${esc(p.n)}</b><span>${esc(p.a)}</span></span></button>`).join('')||'<p class="meta">You’ve collected everyone in the sample.</p>'}</div></section>`},
+kept:ev=>{const e=findEnc(UI.kept);if(!e)return'';const col=colorOf(ev,e),V=VEN[CAT[ev.code].venue];
+ return `<section class="kept"><div class="art">${RM.matches?'':[0,1,2].map(k=>`<svg class="ring" viewBox="0 0 100 100" style="animation-delay:${(.5+k*.5).toFixed(1)}s" aria-hidden="true"><path d="${gpath(e.p.id)}"/></svg>`).join('')}${gsvg(e.p.id,col,'g')}</div>
+ <h1 class="d1">A moment, kept.</h1><p class="meta">Another little piece of your story.</p>
+ <p class="k">Encounter No. ${pad3(e.no)} · ${esc(when(e.t))}</p><p class="who">with <b>${esc(e.p.n)}</b>${e.p.a?', '+esc(e.p.a):''}</p></section>
+ <h2 class="lab">Where we met</h2><div class="chips scroll" role="group" aria-label="Room">${V.rooms.map(r=>`<button class="chip" data-act="kroom" data-room="${r.id}" aria-pressed="${e.room===r.id}">${esc(r.n)}</button>`).join('')}</div>
+ <div class="prev" id="k-prev">${e.selfie?`<img src="${e.selfie}" alt="Selfie with ${esc(e.p.n)}"><span class="fine" style="margin:0">Selfie kept</span>`:''}</div>
+ <label class="btn" for="k-selfie"><svg class="st" viewBox="0 0 24 24">${IC.photo.replace(/<\/?svg[^>]*>/g,'')}</svg>${e.selfie?'Retake selfie':'Add a selfie'}</label><input class="vh" type="file" id="k-selfie" data-id="${esc(e.id)}" accept="image/*" capture="user">
+ <button class="btn" data-act="kvoice"><svg class="st" viewBox="0 0 24 24">${IC.mic.replace(/<\/?svg[^>]*>/g,'')}</svg>Add a voice note</button>
+ <div id="kvoice" hidden><div class="rec"><button class="mic" data-act="dictate" data-target="k-voice" aria-pressed="false" aria-label="Speak your note">${IC.mic}</button><label for="k-voice"><span class="vh">Voice note</span><textarea id="k-voice" rows="2" placeholder="What do you want to remember?">${esc(e.voice)}</textarea></label></div></div>
+ <p class="fine">Ask before you take a photo. Selfies and notes stay private in your museum.</p>
+ <button class="btn pri" data-act="kdone">Return to your collection</button>`},
+profile:()=>{const D=data(),g=isGuest(),n=D.events.reduce((s,e)=>s+e.encounters.length,0);
+ return `<section><div class="prof">${gsvg(D.user.id,INK)}<div><h1 class="d2">${esc(D.user.name)}</h1><p class="meta">${g?'Exploring as a guest':esc(D.user.email)}</p></div></div>
+ <p class="fine mono" style="font-size:13px">${n} moments · ${D.events.length} ${D.events.length===1?'collection':'collections'}</p>
+ <h2 class="lab">Settings</h2><div class="rowlist"><button class="row" role="switch" aria-checked="${UI.topo}" data-act="topo-set"><span>Ripples on maps</span><span class="switch"></span></button></div>
+ <h2 class="lab">Privacy</h2><p class="fine" style="margin-top:0">Your museum is private. The people you meet and event organisers never see your moments, notes or selfies.</p>
+ <div class="rowlist" style="margin-top:12px"><button class="row" data-act="download"><span>Download my museum</span><span class="mono">.json</span></button><button class="row" data-act="erase" id="erase"><span>Delete my museum</span><span class="mono">permanent</span></button></div>
+ <h2 class="lab">The physical system</h2><div class="rowlist"><button class="row" data-act="go" data-to="machine"><span>Badge machine simulation</span><span class="mono">demo</span></button></div>
+ ${g?'<button class="btn pri" data-act="go" data-to="signup" style="margin-top:28px">Create account</button>':''}
+ <button class="btn" data-act="signout" style="margin-top:${g?10:28}px">${g?'Leave guest mode':'Sign out'}</button>
+ <p class="fine">Prototype: accounts and museums are stored on this device. Cloud sync comes with the full app.</p></section>`},
+machine:()=>{const D=data(),ev=curEv()||D.events[0],u=D.user;if(!ev)return`<section><h1 class="d1">Badge machine</h1><p class="meta">Join an event first.</p><button class="btn pri" data-act="join">Join an event</button></section>`;const c=CAT[ev.code];
+ if(UI.printed)return`<section><p class="evno">Simulation of the kiosk at the venue</p><div class="slot">${badgeHTML(ev,u)}</div>
+  <div class="segpill" role="group" aria-label="Badge side"><button data-act="bside" data-side="front" aria-pressed="${UI.side==='front'}">Front</button><button data-act="bside" data-side="back" aria-pressed="${UI.side==='back'}">Back</button></div>
+  <button class="btn" data-act="reprint" style="margin-top:22px">Answer again</button><button class="btn pri" data-act="go" data-to="museum">Back to your museum</button></section>`;
+ return `<section><p class="evno">Simulation of the kiosk at the venue</p><h1 class="d2">Badge machine</h1>
+ <svg class="machine" viewBox="0 0 280 150" aria-hidden="true"><rect x="50" y="6" width="180" height="112" rx="14" fill="none" stroke="${INK}" stroke-width="1.6"/><rect x="66" y="20" width="148" height="62" rx="6" fill="#E7E4DC"/>
+ ${Array.from({length:22},(_,i)=>{const h=6+Math.abs(Math.sin(i*1.7))*28;return`<rect x="${76+i*6}" y="${51-h/2}" width="2.6" height="${h}" rx="1.3" fill="${INK}"/>`}).join('')}<rect x="70" y="118" width="140" height="7" rx="3" fill="${INK}"/><rect x="88" y="125" width="104" height="22" fill="#FBFAF6" stroke="${INK}"/></svg>
+ <p class="prompt">“${esc(c.ask)}”</p><p class="fine" style="text-align:center;margin-top:0">Answer out loud or type. The machine prints it on your card.</p>
+ <div class="rec"><button class="mic" data-act="dictate" data-target="mc-line" aria-pressed="false" aria-label="Speak your answer">${IC.mic}</button><label for="mc-line"><span class="vh">Your line</span><textarea id="mc-line" rows="2" maxlength="80">${esc(u.line)}</textarea></label></div>
+ <label for="mc-reg">Registration No. <span class="fine" style="font-size:13px">(from your registration email; it becomes the pattern on your card)</span><input id="mc-reg" class="mono" inputmode="numeric" value="${esc(u.reg||'')}" autocomplete="off"></label>
+ <label for="mc-aff">Affiliation<input id="mc-aff" value="${esc(u.aff)}"></label>
+ <fieldset style="border:0;padding:0;margin:16px 0 0"><legend style="font:500 14.5px var(--ui);margin-bottom:8px">Up to three interests (they become your Shared ground)</legend><div class="chips" id="mc-tags">${TAGS.map(t=>`<button type="button" class="chip" data-act="mtag" data-tag="${t}" aria-pressed="${u.tags.includes(t)}">${t}</button>`).join('')}</div></fieldset>
+ <p class="err" id="mc-err" role="alert"></p><button class="btn pri" data-act="print">Print my card</button></section>`}
+};
+function badgeHTML(ev,u){const c=CAT[ev.code];
+ if(UI.side==='back')return`<div class="badge"><div class="hole"></div><p class="b-ev">Where we met · ${esc(c.name)}</p><div class="b-plan" style="opacity:1">${planSVG(ev,{label:true,uid:'bk',aria:false})}</div><p class="b-foot" style="display:block;font-size:13px;color:var(--graphite);text-align:center">Stick a dot where you meet someone. Your phone keeps the rest.</p></div>`;
+ return`<div class="badge${UI.printing?' printing':''}"><div class="hole"></div><p class="b-ev">${esc(c.name)} · ${esc(c.place)}</p><p class="b-name">${esc(u.name)}</p><p class="b-aff">${esc(u.aff)}</p>${u.line?`<p class="b-line">“${esc(u.line)}”</p>`:''}
+ <div class="b-plan">${planSVG(ev,{label:false,uid:'fr',slice:true,aria:false})}</div><div class="b-foot">${gsvg(u.id,INK)}<p>Your TangibleQR glyph. Stand-in: the scannable card is cut from our generator.</p></div></div>`}
+const star=(x,y,r,col)=>`<path d="M${x} ${y-r}C${x+r*.16} ${y-r*.16} ${x+r*.16} ${y-r*.16} ${x+r} ${y}C${x+r*.16} ${y+r*.16} ${x+r*.16} ${y+r*.16} ${x} ${y+r}C${x-r*.16} ${y+r*.16} ${x-r*.16} ${y+r*.16} ${x-r} ${y}C${x-r*.16} ${y-r*.16} ${x-r*.16} ${y-r*.16} ${x} ${y-r}Z" fill="${col}"/>`;
+const sparkle=pal=>`<svg class="mark" viewBox="0 0 48 48" aria-hidden="true">${star(17,25,15,pal[0])}${star(35,13,10,pal[2]||pal[1])}${star(35,33,8,pal[1])}</svg>`;
+const TI={trail:'<svg viewBox="0 0 24 24"><circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="7" r="2.2"/><path d="M7 15.5c2-1 2.5-3.5 5-3.5s3-2.6 5-3.6" stroke-dasharray="1.2 2.6"/></svg>',
+ ripples:'<svg viewBox="0 0 24 24"><path d="M4 9c2.7-2 5.3 2 8 0s5.3-2 8 0M4 13c2.7-2 5.3 2 8 0s5.3-2 8 0M4 17c2.7-2 5.3 2 8 0s5.3-2 8 0"/></svg>',
+ shared:'<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>'};
+function mapBody(ev){const c=CAT[ev.code],V=VEN[c.venue];const nd=Math.round((c.end-c.start)/864e5);const days=[];
+ if(nd>=1){for(let d=0;d<=nd;d++){const t=c.start+d*864e5;if(ev.encounters.some(e=>dayIdx(ev,e.t)===d))days.push([String(d),fmtDs.format(new Date(t))])}}
+ const encs=visEnc(ev);
+ if(!ev.encounters.length)return `<div class="mapwrap">${planSVG(ev,{encs:[],uid:'m'})}</div><div class="empty"><h2 class="d3">No moments yet</h2><p class="meta">Scan a memory and it appears here, where it happened.</p><button class="btn pri" data-act="go" data-to="scan">Scan a memory</button><button class="btn txt" data-act="sample">Add sample moments</button></div>`;
+ return `${days.length>1?`<div class="chips scroll days" role="group" aria-label="Day" style="margin-top:16px">${[['all','All days'],...days].map(([k,t])=>`<button class="chip" data-act="day" data-day="${k}" aria-pressed="${String(UI.day)===k}">${esc(t)}</button>`).join('')}</div>`:''}
+ <div class="mapwrap" id="mapwrap">${planSVG(ev,{encs,topo:UI.topo,trail:UI.trail,uid:'m'})}${UI.tag?`<div class="mapnote"><span>Highlighting <b>${esc(UI.tag)}</b></span><button data-act="cleartag">Clear</button></div>`:''}</div>
+ <div class="ctl"><button class="tool" data-act="trail" aria-pressed="${UI.trail}"><i>${TI.trail}</i>Trail</button><button class="tool" data-act="topo" aria-pressed="${UI.topo}"><i>${TI.ripples}</i>Ripples</button><button class="tool" data-act="shared" aria-pressed="${!!UI.tag}"><i>${TI.shared}</i>Shared ground</button></div>`}
+function momentsBody(ev){const total=ev.encounters.length;if(!total)return `<div class="empty"><h2 class="d3">No moments yet</h2><p class="meta">Your first scan starts the archive.</p><button class="btn pri" data-act="go" data-to="scan">Scan a memory</button></div>`;
+ return `${total>=8?`<label class="vh" for="q">Search moments</label><input id="q" class="search" type="search" placeholder="Search names, rooms or notes" value="${esc(UI.q)}" autocomplete="off">`:''}<div id="moments">${momentsList(ev)}</div>`}
+function momentsList(ev){const q=UI.q.trim().toLowerCase();const list=sorted(ev).filter(e=>!q||[e.p.n,e.p.a,e.title,e.voice,e.note,roomName(ev.code,e.room)].join(' ').toLowerCase().includes(q));
+ if(!list.length)return '<p class="meta" style="margin-top:20px">Nothing matches that search.</p>';const groups=new Map();list.forEach(e=>{const k=fmtD.format(new Date(e.t));(groups.get(k)||groups.set(k,[]).get(k)).push(e)});
+ return [...groups].map(([d,es])=>`<div class="day"><h3>${esc(d)}</h3><span>${es.length} ${es.length>1?'moments':'moment'}</span></div>`+es.map(e=>`<button class="mo" data-act="memory" data-id="${esc(e.id)}">
+  <span class="th">${e.selfie?`<img src="${e.selfie}" alt="">`:gsvg(e.p.id,colorOf(ev,e))}</span>
+  <span><span class="k">No. ${pad3(e.no)}</span><b>${esc(e.p.n)}</b>${e.title?`<span class="ex">“${esc(e.title)}”</span>`:''}<span class="wh">${esc(fmtT.format(new Date(e.t)))} · ${esc(roomName(ev.code,e.room))}</span></span>
+  <span class="ind">${e.voice||e.shared?`<svg viewBox="0 0 24 24" role="img" aria-label="Has a voice recording">${IC.audio.replace(/<\/?svg[^>]*>/g,'')}</svg>`:''}${e.selfie?`<svg viewBox="0 0 24 24" role="img" aria-label="Has a selfie">${IC.photo.replace(/<\/?svg[^>]*>/g,'')}</svg>`:''}</span></button>`).join('')).join('')}
+function player(e,kind,text){const r=rng(hash(e.id+kind));let prev=.5;const bars=Array.from({length:44},()=>{prev=prev*.55+r()*.45;return`<i style="height:${(18+prev*82).toFixed(0)}%"></i>`}).join('');const secs=Math.max(3,Math.round(text.length/14));
+ return `<div class="player"><button class="play" data-act="play" data-kind="${kind}" data-id="${esc(e.id)}" aria-label="Play">${IC.play}</button><div class="wave" data-wave="${kind}">${bars}</div><span class="dur">0:${String(secs).padStart(2,'0')}</span></div>`}
+
+/* ================= render ================= */
+const NEEDS=['museum','event','memory','scan','kept','profile','machine'];
+const BACK={start:'welcome',signup:'start',signin:'welcome',verify:'signup',event:'museum',memory:'event',machine:'profile'};
+const TAB={museum:'museum',event:'museum',memory:'museum',scan:'scan',profile:'profile',machine:'profile'};
+function render(){closeSheet();let sc=UI.screen;
+ if(NEEDS.includes(sc)&&!data())sc='welcome';
+ if(['event','memory','kept'].includes(sc)&&!curEv())sc='museum';
+ if(sc==='memory'&&!findEnc(UI.mem))sc='event';
+ if(sc==='kept'&&!findEnc(UI.kept))sc='event';
+ if(sc==='verify'&&!UI.pending)sc='signup';
+ if((sc==='welcome'||sc==='start')&&data())sc='museum';
+ UI.screen=sc;const ev=curEv();
+ const b=BACK[sc];let title='';if(sc==='museum')title=`<span class="wm">${gsvg(brandSeed,INK)}<span>TangibleQR</span></span>`;if(sc==='memory')title=esc(CAT[ev.code].name);
+ bar.hidden=sc==='welcome';
+ bar.innerHTML=`${b?`<button class="ib" data-act="go" data-to="${b}" aria-label="Back">${IC.back}</button>`:'<span></span>'}<div class="t">${title}</div><span></span>`;
+ view.innerHTML=SCREENS[sc](ev);view.scrollTop=0;
+ const tab=TAB[sc];nav.hidden=!tab;nav.querySelectorAll('button').forEach(x=>{if(x.dataset.tab===tab)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});
+ if(sc==='verify')setTimeout(()=>$('#otp-0')?.focus(),30);
+ if(UI.arrive)setTimeout(()=>{UI.arrive=null},3600);
+ if(UI.printing)setTimeout(()=>{UI.printing=false},2300);
+ if(sc!=='scan'&&SC.stream)camStop();if(sc==='scan'&&SC.stream)camAttach();
+ save()}
+function go(to){UI.screen=to;render()}
+function refreshEvent(){const ev=curEv(),b=$('#evbody');if(!ev||!b)return render();b.innerHTML=UI.v==='map'?mapBody(ev):momentsBody(ev);
+ $$('[data-act=view]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.v===UI.v)));save()}
+
+/* ================= voice: dictation in, speech out ================= */
+let DICT=null,TTS=null,dT=null,dBase='';
+const use=n=>{try{return window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
+use('dictation').then(d=>{if(!d)return;DICT=d;const put=t=>{const el=dT&&document.getElementById(dT);if(el){el.value=t;el.dispatchEvent(new Event('input',{bubbles:true}))}};
+ d.onPartial(({text})=>put((dBase+' '+text).trim()));d.onFinal(({text})=>{dBase=(dBase+' '+text).trim();put(dBase)});
+ d.onState(({state})=>$$('.mic').forEach(b=>b.setAttribute('aria-pressed',String(state==='listening'&&b.dataset.target===dT))))});
+use('tts').then(t=>{TTS=t});const DLP=use('downloads');
+function dictate(el){const id=el.dataset.target,inp=document.getElementById(id);if(!inp||el.disabled)return;
+ if(DICT){if(el.getAttribute('aria-pressed')==='true'){DICT.stop().catch(()=>{});return}dT=id;dBase=inp.value.trim();DICT.start().catch(e=>{toast(e&&e.code==='not_granted'?'Voice is off here. You can type instead.':'Voice didn’t start. You can type instead.');inp.focus()});return}
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(SR){try{const r=new SR();r.lang='en-US';r.interimResults=true;dBase=inp.value.trim();el.setAttribute('aria-pressed','true');r.onresult=ev=>{let t='';for(const x of ev.results)t+=x[0].transcript;inp.value=(dBase+' '+t).trim();inp.dispatchEvent(new Event('input',{bubbles:true}))};r.onend=()=>el.setAttribute('aria-pressed','false');r.onerror=()=>{el.setAttribute('aria-pressed','false');toast('Voice input isn’t available here. You can type instead.')};r.start();return}catch(e){}}
+ toast('Voice input isn’t available here. You can type instead.');inp.focus()}
+let waveT=0;
+function playVoice(btn){const e=findEnc(btn.dataset.id);if(!e)return;const kind=btn.dataset.kind,text=kind==='shared'?e.shared?.text:e.voice;if(!text)return;const w=$(`[data-wave="${kind}"]`),bars=w?[...w.children]:[],dur=Math.max(3000,text.length*68);
+ bars.forEach(b=>b.classList.remove('on'));clearInterval(waveT);const t0=performance.now();btn.innerHTML=IC.pause;
+ const stop=()=>{clearInterval(waveT);bars.forEach(b=>b.classList.remove('on'));btn.innerHTML=IC.play};
+ waveT=setInterval(()=>{const k=Math.min(1,(performance.now()-t0)/dur);bars.forEach((b,i)=>b.classList.toggle('on',i/bars.length<k));if(k>=1)stop()},90);
+ if(TTS){TTS.speak(text,{voice:kind==='shared'?'rounded':'airy'}).catch(()=>{});return}try{const u=new SpeechSynthesisUtterance(text);speechSynthesis.cancel();speechSynthesis.speak(u)}catch(err){}}
+
+/* ================= photos, export ================= */
+function toSelfie(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=Math.min(im.width,im.height),cv=document.createElement('canvas');cv.width=cv.height=400;const x=cv.getContext('2d');x.filter='grayscale(1) contrast(1.06)';x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,400,400);res(cv.toDataURL('image/jpeg',.72))};im.src=fr.result};fr.readAsDataURL(file)})}
+async function exportMuseum(){const D=data();const json=JSON.stringify({app:'TangibleQR',exported:new Date().toISOString(),museum:D},null,2),name='tangibleqr-museum.json';const dl=await DLP;
+ if(dl){try{await dl.save({filename:name,data:json});toast('Your museum was saved');return}catch(e){if(e&&e.code==='declined')return toast('Download cancelled')}}
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Downloads aren’t available here.')}}
+
+/* ================= the scanner hand-off =================
+   Our TangibleQR reader calls window.TangibleQR.receive(card) with a decoded card:
+   {id, name, affiliation, tags:[...], line}. The moment is kept at once; photos and notes are optional. */
+function receive(card,stay){const D=data();if(!D||!card||!card.name)return false;let ev=curEv();if(!ev){ev=D.events[D.events.length-1];if(!ev)return false;UI.ev=ev.code}
+ const s=(v,n)=>String(v??'').slice(0,n),p={id:s(card.id,40)||'x'+hash(card.name),n:s(card.name,60),a:s(card.affiliation,80),l:s(card.line,90),t:(Array.isArray(card.tags)?card.tags:[]).slice(0,3).map(t=>s(t,20))};
+ const had=ev.encounters.find(x=>x.p.id===p.id);if(had){if(!stay){UI.mem=had.id;go('memory');toast(`${p.n} is already in this collection`)}return had}
+ const V=VEN[CAT[ev.code].venue],r=rng(hash(p.id+ev.encounters.length)),room=V.rooms[Math.floor(r()*V.rooms.length)].id,no=Math.max(0,...ev.encounters.map(e=>e.no))+1;
+ const e={id:'e'+Date.now().toString(36),no,p,room,t:nowFor(ev),...place(p.id+room+no),title:'',voice:'',shared:null,note:'',selfie:null};ev.encounters.push(e);if(stay){save();return e}UI.kept=e.id;go('kept');return e}
+window.TangibleQR={receive};
+
+/* ================= the reader: camera, photos and what a card means here =================
+   A personal ID card brings one person. An event card (or a stack of them) shows who was there, and who is here now:
+   pick the people to keep. Cards are matched against the generator's archive (same site, or an imported .json). */
+const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'Preparing the card archive.',last:null};
+const ENG=window.TQREngine;
+if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
+else SC.info='The card reader is not built into this copy. Run tools/build.js.';
+const scMsg=t=>{const el=$('#sc-msg');if(el)el.textContent=t};
+async function camStart(){if(!ENG)return;if(!window.isSecureContext)return scMsg('The live camera needs a secure (https) link. Take a photo instead.');
+ try{SC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+ catch(e){const n=e&&e.name;SC.stream=null;return scMsg(n==='NotAllowedError'?'Camera access was blocked. Allow it in the browser settings, or take a photo.':n==='NotFoundError'||n==='OverconstrainedError'?'No camera found. Take or choose a photo instead.':n==='NotReadableError'?'Another app is using the camera. Close it, or take a photo.':'The camera didn’t open. Take a photo instead.')}
+ const t=SC.stream.getVideoTracks()[0],caps=t&&t.getCapabilities?t.getCapabilities():{};
+ if(caps.focusMode&&caps.focusMode.includes('continuous'))t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+ SC.caps=caps;SC.torch=false;SC.streak=null;camAttach()}
+function camAttach(){const v=$('#sc-video');if(!v||!SC.stream)return;v.srcObject=SC.stream;v.hidden=false;$('#sc-photo').hidden=true;$('#sc-idle').hidden=true;v.play().catch(()=>{});
+ const b=$('#sc-cam');if(b)b.textContent='Stop camera';const tb=$('#sc-torch');if(tb){tb.hidden=!(SC.caps&&SC.caps.torch);tb.setAttribute('aria-pressed',String(SC.torch))}
+ scMsg('Fit the whole card in the frame');clearTimeout(SC.loop);scTick()}
+function camStop(){clearTimeout(SC.loop);SC.loop=0;if(SC.stream){SC.stream.getTracks().forEach(t=>t.stop());SC.stream=null}
+ const v=$('#sc-video');if(v){v.hidden=true;v.srcObject=null}const b=$('#sc-cam');if(b)b.textContent='Start camera';const tb=$('#sc-torch');if(tb)tb.hidden=true}
+const scFinal=r=>r&&(r.status==='event'||r.status==='personal'||r.status==='loose');
+const scKey=r=>r.status==='event'?'e|'+r.entry.createdAt+'|'+r.entry.title+'|'+r.people.map(p=>p.present?1:0).join(''):r.status==='personal'?'p|'+r.cands.map(c=>c.reg).join(','):'l|'+r.readings.map(x=>x.map(f=>f.reg).join(',')).join(';');
+function scRead(src){let r=null;try{const fr=ENG.prepare(src);r=fr?ENG.scanFrame(fr):null}catch(e){console.error(e);r={status:'error',message:'Something went wrong while reading the card.'}}return r}
+function scTick(){SC.loop=setTimeout(()=>{if(!SC.stream)return;if(UI.screen!=='scan')return camStop();const v=$('#sc-video');if(!v||v.readyState<2)return scTick();
+ const t0=performance.now(),r=scRead(v);SC.ms=.7*SC.ms+.3*(performance.now()-t0);
+ if(scFinal(r)){const key=scKey(r);SC.streak=SC.streak&&SC.streak.key===key?{key,n:SC.streak.n+1}:{key,n:1};scMsg('Card found. Hold still.');
+  if(SC.streak.n>=2||(r.status==='event'&&r.score>.93&&!r.ambiguous)){if(navigator.vibrate)navigator.vibrate(60);camStop();return scResult(r)}}
+ else{SC.streak=null;if(r&&r.message)scMsg(r.message)}scTick()},Math.max(120,Math.min(1200,SC.ms)))}
+function scPhoto(file){if(!ENG)return;camStop();const img=$('#sc-photo'),url=URL.createObjectURL(file);
+ img.onload=()=>{img.hidden=false;$('#sc-idle').hidden=true;scMsg('Reading the card…');setTimeout(()=>{const r=scRead(img);if(scFinal(r)){scMsg('Card read.');scResult(r)}else scMsg((r&&r.message)||'No card found in that photo.')},30)};
+ img.onerror=()=>scMsg('That photo couldn’t be opened. Try a JPG or PNG.');img.src=url}
+const roster=reg=>{const n=new Set();for(const e of ENG.archive()){if(e.type==='personal'&&+e.inputs.reg===reg&&e.inputs.name)n.add(e.inputs.name);if(e.type==='event')for(const p of e.inputs.people||[])if(+p.reg===reg&&p.name)n.add(p.name)}return[...n]};
+/* The card carries only a registration number. Who that is (name, affiliation, line, interests) comes from what people
+   saved here when they printed their card at the badge machine. Prototype: kept on this device; the full app reads the same from the server. */
+function publishProfile(ev,u){if(!ev||!u.reg)return;DB.directory=DB.directory||{};DB.directory[ev.code+'|'+u.reg]={reg:u.reg,code:ev.code,name:u.name,aff:u.aff||'',line:u.line||'',tags:(u.tags||[]).slice(0,3),at:Date.now()};save()}
+function profileFor(reg){const D=DB.directory||{},ev=curEv();if(ev&&D[ev.code+'|'+reg])return D[ev.code+'|'+reg];let best=null;for(const k in D){const x=D[k];if(x.reg===reg&&(!best||x.at>best.at))best=x}return best}
+const cardOf=(reg,name)=>{const p=profileFor(+reg);return {id:'reg-'+reg,name:(p&&p.name)||name||('Card No. '+reg),affiliation:p?p.aff:'',tags:p?p.tags:[],line:p?p.line:''}};
+const nameOf=(reg,name)=>{const p=profileFor(+reg);return (p&&p.name)||name||''};
+function scResult(r){SC.last=r;
+ if(r.status==='personal'){const c=r.cands;if(c.length===1)return receive(cardOf(c[0].reg,c[0].names[0]));
+  const list=c.flatMap(x=>{const d=nameOf(x.reg,'');return (d?[d]:x.names.length?x.names:['']).map(n=>({reg:x.reg,name:n,note:'Registration No. '+x.reg}))});
+  return peopleSheet('Whose card is this?','This pattern fits more than one person. Pick the one you met.',list,false)}
+ if(r.status==='loose'){const f=r.readings[0]||[];return peopleSheet('A card not in the archive','These ID numbers are printed on it. Pick the people to keep.',f.map(x=>({reg:x.reg,name:nameOf(x.reg,x.names[0]),note:'Registration No. '+x.reg,here:true})),true)}
+ const e=r.entry,inp=e.inputs,when=[inp.date,inp.time].filter(Boolean).join(' · ');
+ const list=r.people.map(p=>({reg:p.reg,name:nameOf(p.reg,p.name),here:p.present,note:p.present===true?'Here now':p.present===false?'Not in this stack':'Can’t tell on this surface'}));
+ list.sort((a,b)=>(b.here===true)-(a.here===true));
+ peopleSheet(e.title||'Event card',`${when?when+' · ':''}${list.length} ${list.length===1?'person':'people'} on this card.${r.brightBg?' Who is here can’t be read on a light surface; lay the cards on something dark to see it.':''}${r.ambiguous?' It also looks like '+r.ambiguous.title+'.':''}`,list,true)}
+function peopleSheet(title,text,list,many){SC.pick=list;
+ openSheet(`<div class="top"><h2 class="d3">${esc(title)}</h2><button class="ib" data-act="close" aria-label="Close">${IC.close}</button></div>
+ <p class="fine" style="margin-top:0">${esc(text)}</p>
+ <div class="sgl">${list.map((p,i)=>`<button data-act="keepone" data-i="${i}"><b>${esc(p.name||'Card No. '+p.reg)}</b><span>${esc(p.note||'')}</span><em>No. ${esc(p.reg)}</em></button>`).join('')}</div>
+ ${many&&list.filter(p=>p.here===true).length>1?`<button class="btn pri" data-act="keephere" style="margin-top:18px">Keep everyone who is here</button>`:''}`,title)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){SC.resume=!!SC.stream;camStop()}else if(SC.resume&&UI.screen==='scan'){SC.resume=false;camStart()}});
+
+/* ================= sheets and toasts ================= */
+let toastT=0,eraseArm=false;
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2800)}
+function openSheet(html,label){sheet.innerHTML=`<div class="sc" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`;sheet.hidden=false;const f=sheet.querySelector('input,button:not(.ib)')||sheet.querySelector('button');f&&f.focus()}
+function closeSheet(){sheet.hidden=true;sheet.innerHTML=''}
+function joinSheet(){openSheet(`<div class="top"><h2 class="d3">Join an event</h2><button class="ib" data-act="close" aria-label="Close">${IC.close}</button></div>
+ <form id="f-join" novalidate><label for="join-code">Event code<input id="join-code" class="mono" placeholder="CHI27" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:.08em"></label>
+ <p class="err" id="join-err" role="alert"></p><button class="btn pri">Join</button><p class="fine">Find the code in your registration email. Demo codes: <span class="mono">CHI27</span>, <span class="mono">MAS834</span>.</p></form>`,'Join an event');setTimeout(()=>$('#join-code')?.focus(),40)}
+function sharedSheet(){const ev=curEv(),m=new Map();ev.encounters.forEach(e=>e.p.t.forEach(t=>{(m.get(t)||m.set(t,[]).get(t)).push(e.p.n.split(' ')[0])}));const list=[...m].sort((a,b)=>b[1].length-a[1].length);
+ openSheet(`<div class="top"><h2 class="d3">Shared ground</h2><button class="ib" data-act="close" aria-label="Close">${IC.close}</button></div>
+ <p class="fine" style="margin-top:0">Interests that the people you met chose to print on their cards. Highlighting one shows your own moments only. It never means those people know each other.</p>
+ <div class="sgl">${list.map(([t,ns])=>`<button data-act="tag" data-tag="${esc(t)}"><b>${esc(t)}</b><span>${esc([...new Set(ns)].join(', '))}</span><em>${ns.length} ${ns.length>1?'moments':'moment'}</em></button>`).join('')}</div>`,'Shared ground')}
+
+/* ================= actions ================= */
+function enterGuest(){if(!DB.guest)DB.guest=guestMuseum();DB.session={kind:'guest'};if(!UI.ev||!DB.guest.events.find(e=>e.code===UI.ev))UI.ev='CHI27'}
+function openEvent(code){UI.ev=code;UI.tag=null;UI.day='all';UI.v=UI.v||'map';go('event')}
+const ACT={
+ go:el=>go(el.dataset.to),
+ guest:()=>{enterGuest();go('museum')},
+ jump:el=>{const to=el.dataset.to;
+  if(to==='welcome'||to==='start'||to==='signup'||to==='verify'){DB.session=null;if(to==='verify')UI.pending=UI.pending||{name:'Alex Rivera',email:'alex@example.org',code:String(100000+Math.floor(Math.random()*9e5))};return go(to)}
+  if(!data())enterGuest();const D=data();if(!curEv())UI.ev=(D.events.find(e=>e.code==='CHI27')||D.events[0]||{}).code;const ev=curEv();
+  if(['map','trail','moments'].includes(to)){if(!ev)return go('museum');UI.v=to==='moments'?'moments':'map';UI.trail=to==='trail';UI.tag=null;UI.day='all';return go('event')}
+  if(to==='memory'){if(!ev||!ev.encounters.length)return go('museum');UI.mem=sorted(ev)[0].id;return go('memory')}
+  if(to==='kept'){const met=new Set(ev.encounters.map(e=>e.p.id)),p=PEOPLE.find(x=>!met.has(x.id))||PEOPLE[9];return receive({id:p.id,name:p.n,affiliation:p.a,tags:p.t,line:p.l})}
+  if(to==='machine'){UI.printed=false}go(to)},
+ open:el=>openEvent(el.dataset.code),
+ join:()=>joinSheet(),
+ close:()=>closeSheet(),
+ verify:()=>{const v=[0,1,2,3,4,5].map(i=>$('#otp-'+i).value).join('');if(v!==UI.pending.code){$('#otp-err').textContent=v.length<6?'Enter all six digits.':'That code doesn’t match. Use the prototype code above.';return}
+  const P=UI.pending;DB.accounts[P.email]={user:{id:'u'+Date.now().toString(36),name:P.name,email:P.email,aff:'',line:'',tags:[]},events:[]};DB.session={kind:'acct',email:P.email};UI.pending=null;UI.ev=null;go('museum');toast('Email verified. Welcome to your museum.')},
+ resend:()=>{UI.pending.code=String(100000+Math.floor(Math.random()*9e5));render();toast('A new code is on its way')},
+ view:el=>{UI.v=el.dataset.v;refreshEvent()},
+ day:el=>{UI.day=el.dataset.day;refreshEvent()},
+ trail:()=>{UI.trail=!UI.trail;refreshEvent()},
+ topo:el=>{UI.topo=!UI.topo;refreshEvent()},
+ 'topo-set':el=>{UI.topo=!UI.topo;el.setAttribute('aria-checked',String(UI.topo));save()},
+ shared:()=>sharedSheet(),
+ tag:el=>{UI.tag=el.dataset.tag;closeSheet();refreshEvent()},
+ cleartag:()=>{UI.tag=null;refreshEvent()},
+ sample:()=>{const ev=curEv();ev.encounters=seedEnc(ev.code);refreshEvent();toast('Sample moments added')},
+ memory:el=>{UI.mem=el.dataset.id;go('memory')},
+ into:el=>{UI.ev=el.dataset.code;render()},
+ cam:()=>SC.stream?(camStop(),scMsg('Camera stopped')):camStart(),
+ torch:el=>{const t=SC.stream&&SC.stream.getVideoTracks()[0];if(!t)return;SC.torch=!SC.torch;t.applyConstraints({advanced:[{torch:SC.torch}]}).then(()=>el.setAttribute('aria-pressed',String(SC.torch))).catch(()=>{SC.torch=false})},
+ keepone:el=>{const p=SC.pick&&SC.pick[+el.dataset.i];if(p)receive(cardOf(p.reg,p.name))},
+ keephere:()=>{const here=(SC.pick||[]).filter(p=>p.here===true);if(!here.length)return;here.slice(0,-1).forEach(p=>receive(cardOf(p.reg,p.name),true));const l=here[here.length-1];receive(cardOf(l.reg,l.name));toast(here.length+' people kept')},
+ demoscan:el=>{const p=PEOPLE.find(x=>x.id===el.dataset.id);p&&receive({id:p.id,name:p.n,affiliation:p.a,tags:p.t,line:p.l})},
+ kroom:el=>{const e=findEnc(UI.kept);if(!e)return;e.room=el.dataset.room;Object.assign(e,place(e.p.id+e.room+e.no));$$('[data-act=kroom]').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));save()},
+ kvoice:el=>{const k=$('#kvoice');k.hidden=false;el.hidden=true;$('#k-voice').focus()},
+ kdone:()=>{const e=findEnc(UI.kept);if(e){const v=$('#k-voice');if(v)e.voice=v.value.trim();UI.arrive=e.id}UI.kept=null;UI.v='map';UI.day='all';UI.tag=null;go('event')},
+ play:el=>playVoice(el),
+ consent:el=>{['m-sharedmic','m-shared','m-savesh'].forEach(id=>{const x=$('#'+id);if(x)x.disabled=!el.checked})},
+ saveshared:()=>{const e=findEnc(UI.mem),t=$('#m-shared').value.trim();if(!e||!t)return toast('Record or type a few words first.');e.shared={text:t,consent:true};render();toast('Recording kept for both of you')},
+ savevoice:()=>{const e=findEnc(UI.mem);if(!e)return;e.voice=$('#m-voice').value.trim();render();toast('Private note saved')},
+ savenote:()=>{const e=findEnc(UI.mem);if(!e)return;e.note=$('#m-note').value.trim();save();toast('Reflection saved')},
+ remove:el=>{if(el.dataset.armed!=='1'){el.dataset.armed='1';el.textContent='Tap again to remove this moment';return}const ev=curEv();ev.encounters=ev.encounters.filter(x=>x.id!==UI.mem);UI.mem=null;go('event');toast('Moment removed')},
+ dictate,
+ download:()=>exportMuseum(),
+ erase:el=>{if(!eraseArm){eraseArm=true;el.querySelector('span').textContent='Tap again to delete everything';return}eraseArm=false;const s=DB.session;if(s.kind==='guest')DB.guest=null;else delete DB.accounts[s.email];DB.session=null;UI=freshUI();go('welcome');toast('Your museum was deleted')},
+ signout:()=>{DB.session=null;UI=freshUI();go('welcome')},
+ mtag:el=>{const on=el.getAttribute('aria-pressed')==='true';if(!on&&$$('#mc-tags [aria-pressed=true]').length>=3){$('#mc-err').textContent='Three is the most. Unpick one first.';return}$('#mc-err').textContent='';el.setAttribute('aria-pressed',String(!on))},
+ print:()=>{const u=data().user,line=$('#mc-line').value.trim();if(!line){$('#mc-err').textContent='Say or type one line for your card.';return}const maxReg=(window.TQREngine&&TQREngine.MAX_REG)||154,reg=+$('#mc-reg').value.trim();if(!Number.isInteger(reg)||reg<1||reg>maxReg){$('#mc-err').textContent=`Enter your registration number (1 to ${maxReg}).`;return}u.line=line;u.reg=reg;u.aff=$('#mc-aff').value.trim();u.tags=$$('#mc-tags [aria-pressed=true]').map(b=>b.dataset.tag);publishProfile(curEv()||data().events[0],u);UI.printed=true;UI.side='front';UI.printing=!RM.matches;render()},
+ bside:el=>{UI.side=el.dataset.side;UI.printing=false;render()},
+ reprint:()=>{UI.printed=false;render()}
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f&&el.type!=='checkbox')f(el,e)});
+sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
+document.addEventListener('keydown',e=>{const el=e.target;if(e.key==='Escape'&&!sheet.hidden){closeSheet();return}
+ if((e.key==='Enter'||e.key===' ')&&el.getAttribute&&el.getAttribute('role')==='button'&&el.dataset.act&&el.tagName!=='BUTTON'){e.preventDefault();ACT[el.dataset.act]&&ACT[el.dataset.act](el,e)}
+ if(el.id&&el.id.startsWith('otp-')){if(e.key==='Backspace'&&!el.value){const p=$('#otp-'+(+el.id.slice(4)-1));p&&p.focus()}if(e.key==='Enter')ACT.verify()}});
+document.addEventListener('change',async e=>{const el=e.target;if(el.dataset.act==='consent')return ACT.consent(el);if(el.type!=='file'||!el.files||!el.files[0])return;
+ if(el.id==='sc-file'){const f=el.files[0];el.value='';return scPhoto(f)}
+ if(el.id==='sc-arch-in'){const f=el.files[0];el.value='';if(!ENG)return;const err=await ENG.importArchive(f);toast(err||'Card archive added');return}
+ try{const img=await toSelfie(el.files[0]);const ev=curEv(),x=ev&&ev.encounters.find(k=>k.id===el.dataset.id);if(!x)return;x.selfie=img;save();
+  if(el.id==='k-selfie'){$('#k-prev').innerHTML=`<img src="${img}" alt="Selfie with ${esc(x.p.n)}"><span class="fine" style="margin:0">Selfie kept</span>`;toast('Selfie kept')}else{render();toast('Selfie kept')}}catch(err){toast('That photo couldn’t be read. Try another.')}});
+document.addEventListener('input',e=>{const el=e.target;
+ if(el.id&&el.id.startsWith('otp-')){const d=el.value.replace(/\D/g,'');if(d.length>1){d.slice(0,6).split('').forEach((c,i)=>{const b=$('#otp-'+i);if(b)b.value=c});$('#otp-5').focus();return}el.value=d;if(d){const n=$('#otp-'+(+el.id.slice(4)+1));n&&n.focus()}}
+ if(el.id==='q'){UI.q=el.value;const ev=curEv();$('#moments').innerHTML=momentsList(ev)}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
+ if(f.id==='f-signup'){const name=$('#su-name').value.trim(),email=$('#su-email').value.trim().toLowerCase(),pass=$('#su-pass').value,err=$('#su-err');
+  if(!name)return err.textContent='Add your name.';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return err.textContent='That email doesn’t look right.';if(pass.length<8)return err.textContent='Use at least 8 characters for your password.';
+  if(DB.accounts[email])return err.textContent='There’s already an account with that email on this device. Sign in instead.';
+  UI.pending={name,email,code:String(100000+Math.floor(Math.random()*9e5))};go('verify')}
+ if(f.id==='f-signin'){const email=$('#si-email').value.trim().toLowerCase(),err=$('#si-err');if(!$('#si-pass').value)return err.textContent='Enter your password.';
+  if(!DB.accounts[email])return err.textContent='We couldn’t find that account on this device. In this prototype, accounts live where they were created.';
+  DB.session={kind:'acct',email};UI.ev=null;go('museum')}
+ if(f.id==='f-join'){const code=$('#join-code').value.trim().toUpperCase().replace(/\s/g,''),D=data();if(!CAT[code]){$('#join-err').textContent=code?'We don’t know that code. Try CHI27.':'Enter the code from your registration email.';return}
+  if(!D.events.find(x=>x.code===code))D.events.push({code,encounters:[]});closeSheet();openEvent(code)}});
+
+$('#side-mark').innerHTML=gsvg(brandSeed,INK);
+render();
+}
+</script>
+
+</body></html>
