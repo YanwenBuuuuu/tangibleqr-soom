@@ -859,21 +859,26 @@ $("saveArchive").onclick=async()=>{const entry=entryFromState();
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
   else saveLocal(entry)};
 function saveLocal(entry){const a=localArchive();a.unshift({...entry,id:"l"+Date.now()});if(!lsSet("mcg-archive",JSON.stringify(a))){toast("Browser storage is full or unavailable");return}if(archiveMode==="local"){archiveItems=a;renderArchive()}toast("Saved in this browser")}
+/* sample patterns published with the site (archive.json): the scanner and app already know them, so cards printed from them scan */
+let SAMPLES=[];
+async function loadSamples(){try{const r=await fetch("archive.json",{cache:"no-store"});if(!r.ok)return;const j=await r.json();if(!Array.isArray(j))return;
+  SAMPLES=j.filter(x=>x&&(x.type==="event"||x.type==="personal")&&x.inputs).map((x,i)=>({...x,id:"sample"+i,sample:true}));renderArchive()}catch(e){}}
+const allArchive=()=>archiveItems.concat(SAMPLES);
 function renderArchive(){const grid=$("archiveGrid");
   $("archiveSrc").textContent=archiveMode==="shared"?"Shared archive: everyone with access to this page sees the same entries."+(dbCanWrite?"":" You can view but not add."):"This browser's archive. Entries stay on this device only.";
   if(!grid)return;grid.innerHTML="";
-  if(!archiveItems.length){grid.innerHTML='<p class="empty">No saved patterns yet. Make one under Design, Personal card or Export → Test cards, and choose Save to archive.</p>';grid.style.display="flex";grid.style.justifyContent="center";$("caption").textContent="";return}
+  if(!allArchive().length){grid.innerHTML='<p class="empty">No saved patterns yet. Make one under Design, Personal card or Export → Test cards, and choose Save to archive.</p>';grid.style.display="flex";grid.style.justifyContent="center";$("caption").textContent="";return}
   grid.style.display="";
-  archiveItems.forEach(it=>{const d=document.createElement("div");d.className="card";
+  allArchive().forEach(it=>{const d=document.createElement("div");d.className="card";
     const date=new Date(it.createdAt);const ds=isNaN(date)?"":date.toLocaleDateString()+" "+date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
-    d.innerHTML='<img alt="'+escapeHtml(it.title||it.type)+'" src="'+(String(it.thumb||"").startsWith("data:image/png")?it.thumb:"")+'"><div class="t">'+escapeHtml(it.title||it.type)+'</div><div class="s">'+escapeHtml(it.type)+' · saved '+escapeHtml(ds)+'</div><div class="row"><button class="btn small" data-open="'+escapeHtml(it.id)+'">Open</button><button class="btn small" data-del="'+escapeHtml(it.id)+'">Delete</button></div>';
+    d.innerHTML='<img alt="'+escapeHtml(it.title||it.type)+'" src="'+(String(it.thumb||"").startsWith("data:image/png")?it.thumb:"")+'"><div class="t">'+escapeHtml(it.title||it.type)+'</div><div class="s">'+escapeHtml(it.type)+(it.sample?' · sample: the scanner already knows it':' · saved '+escapeHtml(ds))+'</div><div class="row"><button class="btn small" data-open="'+escapeHtml(it.id)+'">Open</button>'+(it.sample?'':'<button class="btn small" data-del="'+escapeHtml(it.id)+'">Delete</button>')+'</div>';
     grid.append(d)});
-  $("caption").textContent=archiveItems.length+" saved pattern"+(archiveItems.length===1?"":"s")+".";
+  $("caption").textContent=archiveItems.length+" saved pattern"+(archiveItems.length===1?"":"s")+(SAMPLES.length?", "+SAMPLES.length+" samples":"")+".";
 }
 $("stage").addEventListener("click",async e=>{const b=e.target.closest("button,img");if(!b||state.tab!=="archive")return;
   const id=b.dataset.open||b.dataset.del||(b.tagName==="IMG"?b.parentElement.querySelector("[data-open]").dataset.open:null);if(!id)return;
-  const it=archiveItems.find(x=>x.id===id);if(!it)return;
-  if(b.dataset.del){if(archiveMode==="shared"&&DB){try{await DB.doc("archive/"+id).delete();toast("Deleted")}catch(err){toast("You can't delete shared entries")}}else{archiveItems=localArchive().filter(x=>x.id!==id);lsSet("mcg-archive",JSON.stringify(archiveItems));renderArchive()}return}
+  const it=allArchive().find(x=>x.id===id);if(!it)return;
+  if(b.dataset.del){if(it.sample)return;if(archiveMode==="shared"&&DB){try{await DB.doc("archive/"+id).delete();toast("Deleted")}catch(err){toast("You can't delete shared entries")}}else{archiveItems=localArchive().filter(x=>x.id!==id);lsSet("mcg-archive",JSON.stringify(archiveItems));renderArchive()}return}
   openEntry(it)});
 function applyStyle(kind,o){if(validStyle(kind,o)){ST[kind]=pickStyle(kind,o);syncStyleUI(kind);lsSet(STYLE_DEF[kind].key,JSON.stringify(ST[kind]));return true}return false}
 function openEntry(it){
@@ -893,7 +898,7 @@ $("arImport").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(
   try{arr=JSON.parse(await f.text())}catch(err){$("arErr").textContent="That file isn't valid JSON. Use a file exported from this archive.";return}
   if(!Array.isArray(arr)){$("arErr").textContent="Expected a list of archive entries.";return}
   const ok=arr.filter(x=>x&&(x.type==="event"||x.type==="personal"||x.type==="test")&&x.inputs);let n=0;
-  if(archiveMode==="shared"&&DB&&dbCanWrite){for(const x of ok){try{await DB.collection("archive").add({type:x.type,title:String(x.title||""),inputs:x.inputs,styles:x.styles||{},...(x.machine?{machine:x.machine}:{}),createdAt:x.createdAt||new Date().toISOString(),thumb:String(x.thumb||"")});n++}catch(err){break}}}
+  if(archiveMode==="shared"&&DB&&dbCanWrite){for(const x of ok){try{await DB.collection("archive").add({type:x.type,title:String(x.title||""),inputs:x.inputs,styles:x.styles||{},...(x.machine?{machine:x.machine}:{}),marks:!!x.marks,createdAt:x.createdAt||new Date().toISOString(),thumb:String(x.thumb||"")});n++}catch(err){break}}}
   else{const a=localArchive();ok.forEach(x=>{a.push({...x,id:"l"+Date.now()+"_"+(n++)})});lsSet("mcg-archive",JSON.stringify(a));archiveItems=a;renderArchive()}
   toast("Imported "+n+" entr"+(n===1?"y":"ies"))};
 
@@ -907,7 +912,7 @@ async function initCapabilities(){
   DB.collection("archive").orderBy("createdAt","desc").limit(300).onSnapshot(snap=>{if(!snap.metadata.fromCache)clearTimeout(timer);archiveItems=snap.docs.map(d=>({id:d.id,...d.data()}));renderArchive()},
     err=>{clearTimeout(timer);archiveMode="local";archiveItems=localArchive();renderArchive()});
 }
-archiveItems=localArchive();
+archiveItems=localArchive();loadSamples();
 syncMarks();document.querySelectorAll(".marksOn").forEach(el=>el.addEventListener("change",e=>{MARKS_ON=e.target.checked;lsSet("mcg-marks",MARKS_ON?"1":"0");syncMarks();t0Cache=null;requestRender(false)}));
 
 /* ============================== machine.js (2.0) ============================== */
