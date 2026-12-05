@@ -11,23 +11,38 @@ Live site: https://soomsoomsoom.github.io/tangibleqr/
 | `generator/` | **Generator 2.0**: event and personal ID cards. 48 × 58.5 mm machine cards (384 dots at 8 dots/mm), header bar, punched holes at the glyph balls, alignment holes, meeting bundle export. Adds corner marks (a dot in each corner, a ring at the top-left) so a phone can find the card and which way up it is. |
 | `scanner/` | The card reader on its own: camera or photo in, meeting and who is present out. |
 | `app/` | *Museum of encounters*: the phone app. Its Scan tab uses the same reader and keeps the people you meet. |
-| `data/archive.json` | Patterns the scanner and app know. A card is recognized only if its pattern is here (or saved in the same browser, or imported). |
-| `tools/` | Build script, page templates, and `check_bundle.py` for meeting bundles. |
+| `data/archive.enc.json` | Patterns the scanner and app know, **encrypted**. A card is recognized only if its pattern is here (or saved in the same browser, or imported). |
+| `tools/` | Build script, page templates, `archive-crypt.js` for the encrypted archive, and `check_bundle.py` for meeting bundles. |
 
 ## Making cards that scan
 
 1. Open the generator and make the meeting (or open a sample under **Archive**).
 2. Choose **Save to archive**, then **Archive → Export archive JSON**.
-3. Add the entries to `data/archive.json` so every phone knows them. Without this a phone can see the card but can't
-   match it: what the generator saves stays in that browser.
+3. Add the entries to the site's archive so every phone knows them (see below). Without this a phone can see the card
+   but can't match it: what the generator saves stays in that browser.
 4. **Export → Meeting bundle** and check it before printing:
 
    ```bash
    python3 tools/check_bundle.py meeting_YYYYMMDD_HHMM.zip
    ```
 
-`data/archive.json` already holds the generator's default meeting (2026-11-08 12:12: Yanwen, Eva, Migos, Soomin,
-Hollie), with and without corner marks, three more sample meetings, and personal cards for the five.
+## The site's archive is encrypted
+
+Archive entries hold names, registration numbers and who met whom, so the site keeps them only as
+`data/archive.enc.json` (AES-GCM, key derived from an event code with PBKDF2). The first time someone opens the scanner,
+the app's Scan tab or the generator's Archive on a device, they enter the event code; the browser remembers it. The code
+is shared with the team privately and is never in the repository. Decryption needs https (GitHub Pages is).
+
+To add or change entries (keep the plain file out of the repository; `.gitignore` covers `archive.json`):
+
+```bash
+TQR_EVENT_CODE=<code> node tools/archive-crypt.js decrypt > archive.json
+# add the generator's exported entries to archive.json, then:
+TQR_EVENT_CODE=<code> node tools/archive-crypt.js encrypt archive.json
+```
+
+It currently holds the generator's default meeting (2026-11-08 12:12, five people) with and without corner marks,
+three more sample meetings, and five personal cards.
 
 ## Scanning
 
