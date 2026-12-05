@@ -187,12 +187,11 @@ textarea{resize:vertical}
 .scanbox .breath{width:34%;opacity:.22;animation:breath 2.8s ease-in-out infinite alternate}
 .scanbox .breath svg{display:block;width:100%;height:auto}
 @keyframes breath{from{transform:scale(.9)}to{transform:scale(1.05)}}
-.scanbox p{position:absolute;bottom:16px;left:16px;right:16px;margin:0;text-align:center;font-size:14.5px}
+.scmsg{text-align:center;margin:10px 0 0}.scmsg:empty{display:none}
 .scanbox.live{background:#171717;aspect-ratio:3/4}
 .scanbox.live .corners g{stroke:var(--paper)}
 .scanbox.live .breath{opacity:.5}
 .scanbox.live .breath path{fill:var(--paper)}
-.scanbox.live p{color:var(--paper);text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .scanbox video,.scanbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .scanacts{display:flex;gap:10px;margin-top:14px}
 .scanacts .btn{margin:0;flex:1}
@@ -736,8 +735,8 @@ function detectCardBy(g,w,h,global){
       if(y>0&&bin[p-w]&&!lab[p-w]){lab[p-w]=cur;stack[sp++]=p-w}
       if(y<h-1&&bin[p+w]&&!lab[p+w]){lab[p+w]=cur;stack[sp++]=p+w}}
     const score=size*(touch>0.08*(w+h)?0.1:1);const c={label:cur,size,touch,score,cx:sx/size,cy:sy/size};comps.push(c);if(!best||score>best.score)best=c}
-  if(!best||best.size<0.008*w*h)return {fail:"No card found. Put the card on a dark surface and fit it in view."};
-  if(best.touch>0.08*(w+h))return {fail:"Move back so the whole card is in view, and use a dark surface. A light surface blends into the card."};
+  if(!best||best.size<0.008*w*h)return {fail:"No card found."};
+  if(best.touch>0.08*(w+h))return {fail:"Fit the whole card in view, on a dark surface."};
   /* the pattern can reach close to the card edge and cut the paper into pieces: gather the pieces that sit around the main one */
   const edgePts=sel=>{const pts=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x,L=lab[p];if(!L||!sel.has(L))continue;
     if(x===0||y===0||x===w-1||y===h-1||lab[p-1]!==L||lab[p+1]!==L||lab[p-w]!==L||lab[p+w]!==L)pts.push([x+0.5,y+0.5])}return pts};
@@ -1053,10 +1052,11 @@ async function loadArchive(){
   const site=await openSiteArchive(savedCode());ARCH.site=site.status;if(site.status==="ok")add(site.entries,"this site's archive");else if(site.status==="bad")saveCode("");
   ARCH.lock(site.status);
   ARCHIVE=all;
-  ARCH.info("Preparing "+all.length+" archive entr"+(all.length===1?"y":"ies")+".");
-  await buildRefs(p=>ARCH.info("Preparing the archive "+Math.round(p*100)+"%"));
+  ARCH.info(all.length?"Getting cards ready…":"");
+  if(all.length)await buildRefs(p=>ARCH.info("Getting cards ready… "+Math.round(p*100)+"%"));
   const ne=all.filter(x=>x.type==="event").length;
-  ARCH.info(all.length?(ne+" event"+(ne===1?"":"s")+" and "+(all.length-ne)+" personal pattern"+(all.length-ne===1?"":"s")+" ready ("+archSources.join(", ")+")."):"The archive is empty. Import an archive JSON exported from the generator. Without it, the scanner can only read ID numbers.");
+  ARCH.summary=all.length?(ne+" event"+(ne===1?"":"s")+", "+(all.length-ne)+" personal ("+archSources.join(", ")+")"):"none";
+  ARCH.info("");
 }
 /* add entries from an archive JSON file exported by the generator. Resolves to an error message, or "" */
 async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())}catch(err){return "That file isn't valid JSON. Export the archive from the generator and try again."}
@@ -1335,13 +1335,12 @@ scan:()=>{const D=data();if(!D.events.length)return`<section><h1 class="d1">Scan
  ${D.events.length>1?`<div class="into"><p class="fine" style="margin:0 0 8px">Collecting into</p><div class="chips">${D.events.map(x=>`<button class="chip" data-act="into" data-code="${x.code}" aria-pressed="${x.code===UI.ev}">${esc(CAT[x.code].name)}</button>`).join('')}</div></div>`:''}
  <div class="scanbox live" id="sc-box"><video id="sc-video" playsinline muted hidden></video><img id="sc-photo" alt="The photo being read" hidden>
  <svg class="corners" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M10 30 C9 18 14 11 28 10"/><path d="M72 10 C86 11 91 18 90 30"/><path d="M90 70 C91 82 86 89 72 90"/><path d="M28 90 C14 89 9 82 10 70"/></g></svg>
- <div class="breath" id="sc-idle">${gsvg(brandSeed,INK)}</div><p id="sc-msg" role="status" aria-live="polite">${live?'Lay the card on a dark surface and start the camera':'Lay the card on a dark surface and take a photo'}</p></div>
- <div class="scanacts">${live?`<button class="btn pri" data-act="cam" id="sc-cam">${SC.stream?'Stop camera':'Start camera'}</button>`:''}<label class="btn${live?'':' pri'}" for="sc-file">${live?'Photo':'Take or choose a photo'}</label><input class="vh" type="file" id="sc-file" accept="image/*" capture="environment"><button class="btn sm" data-act="torch" id="sc-torch" hidden aria-pressed="false">Light</button></div>
- ${window.TQREngine&&!window.isSecureContext?'<p class="fine">The live camera opens only on a secure (https) link. A photo works anywhere and opens the camera on a phone.</p>':''}
+ <div class="breath" id="sc-idle">${gsvg(brandSeed,INK)}</div></div>
+ <p class="fine scmsg" id="sc-msg" role="status" aria-live="polite">${esc(SC.msg||'')}</p>
+ <div class="scanacts">${live?`<button class="btn pri" data-act="cam" id="sc-cam">${SC.stream?'Stop camera':'Start camera'}</button>`:''}<label class="btn${live?'':' pri'}" for="sc-file">Photo</label><input class="vh" type="file" id="sc-file" accept="image/*" capture="environment"><button class="btn sm" data-act="torch" id="sc-torch" hidden aria-pressed="false">Light</button></div>
  <p class="fine" id="sc-arch">${esc(SC.info)}</p>
- <form id="sc-code" novalidate ${SC.locked?'':'hidden'}><p class="fine">The card archive on this site is locked. Enter the event code once to use it.</p><label for="sc-code-in">Event code<input id="sc-code-in" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p class="err" id="sc-code-err" role="alert">${esc(SC.codeErr||'')}</p><button class="btn pri">Open the archive</button></form>
- <div class="rowlist" style="margin-top:12px"><label class="row" for="sc-arch-in"><span>Add a card archive from the generator</span><span class="mono">.json</span></label><input class="vh" type="file" id="sc-arch-in" accept=".json,application/json"></div>
- <h2 class="lab">Demo scan <span class="badgetag">sample</span></h2><p class="fine" style="margin-top:0">No card with you? These sample attendees are standing nearby. Tap one to collect a moment.</p>
+ <form id="sc-code" novalidate ${SC.locked?'':'hidden'}><label for="sc-code-in">Event code<input id="sc-code-in" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p class="err" id="sc-code-err" role="alert">${esc(SC.codeErr||'')}</p><button class="btn pri">Open</button></form>
+ <h2 class="lab">No card? <span class="badgetag">sample</span></h2>
  <div class="demo">${pool.map(p=>`<button data-act="demoscan" data-id="${p.id}" aria-label="Demo scan: ${esc(p.n)}">${gsvg(p.id,INK)}<span><b>${esc(p.n)}</b><span>${esc(p.a)}</span></span></button>`).join('')||'<p class="meta">You’ve collected everyone in the sample.</p>'}</div></section>`},
 kept:ev=>{const e=findEnc(UI.kept);if(!e)return'';const col=colorOf(ev,e),V=VEN[CAT[ev.code].venue];
  return `<section class="kept"><div class="art">${RM.matches?'':[0,1,2].map(k=>`<svg class="ring" viewBox="0 0 100 100" style="animation-delay:${(.5+k*.5).toFixed(1)}s" aria-hidden="true"><path d="${gpath(e.p.id)}"/></svg>`).join('')}${gsvg(e.p.id,col,'g')}</div>
@@ -1469,12 +1468,12 @@ window.TangibleQR={receive};
 /* ================= the reader: camera, photos and what a card means here =================
    A personal ID card brings one person. An event card (or a stack of them) shows who was there, and who is here now:
    pick the people to keep. Cards are matched against the generator's archive (same site, or an imported .json). */
-const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'Preparing the card archive.',last:null,locked:false,codeErr:''};
+const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'',msg:'',last:null,locked:false,codeErr:''};
 const ENG=window.TQREngine;
 if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};
  ENG.ARCH.lock=status=>{const on=status==='locked'||status==='bad'||status==='nocrypto';SC.locked=on;SC.codeErr=status==='bad'?'That code doesn’t open the archive.':status==='nocrypto'?'This browser can only open the archive over https. Use the https link.':'';const f=$('#sc-code');if(f){f.hidden=!on;const er=$('#sc-code-err');if(er)er.textContent=SC.codeErr}};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
 else SC.info='The card reader is not built into this copy. Run tools/build.js.';
-const scMsg=t=>{const el=$('#sc-msg');if(el)el.textContent=t};
+const scMsg=t=>{SC.msg=t;const el=$('#sc-msg');if(el)el.textContent=t};
 async function camStart(){if(!ENG)return;if(!window.isSecureContext)return scMsg('The live camera needs a secure (https) link. Take a photo instead.');
  try{SC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
  catch(e){const n=e&&e.name;SC.stream=null;return scMsg(n==='NotAllowedError'?'Camera access was blocked. Allow it in the browser settings, or take a photo.':n==='NotFoundError'||n==='OverconstrainedError'?'No camera found. Take or choose a photo instead.':n==='NotReadableError'?'Another app is using the camera. Close it, or take a photo.':'The camera didn’t open. Take a photo instead.')}
@@ -1570,7 +1569,7 @@ const ACT={
  sample:()=>{const ev=curEv();ev.encounters=seedEnc(ev.code);refreshEvent();toast('Sample moments added')},
  memory:el=>{UI.mem=el.dataset.id;go('memory')},
  into:el=>{UI.ev=el.dataset.code;render()},
- cam:()=>SC.stream?(camStop(),scMsg('Camera stopped')):camStart(),
+ cam:()=>SC.stream?(camStop(),scMsg('')):camStart(),
  torch:el=>{const t=SC.stream&&SC.stream.getVideoTracks()[0];if(!t)return;SC.torch=!SC.torch;t.applyConstraints({advanced:[{torch:SC.torch}]}).then(()=>el.setAttribute('aria-pressed',String(SC.torch))).catch(()=>{SC.torch=false})},
  keepone:el=>{const p=SC.pick&&SC.pick[+el.dataset.i];if(p)receive(cardOf(p.reg,p.name))},
  keephere:()=>{const here=(SC.pick||[]).filter(p=>p.here===true);if(!here.length)return;here.slice(0,-1).forEach(p=>receive(cardOf(p.reg,p.name),true));const l=here[here.length-1];receive(cardOf(l.reg,l.name));toast(here.length+' people kept')},
