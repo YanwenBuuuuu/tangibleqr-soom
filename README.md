@@ -44,3 +44,8 @@ node tools/build.js
 ```
 
 This writes `scanner/index.html` and `app/index.html`. Edit the templates, not those two files.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The generator bundles JSZip 3.10.1 (MIT or GPLv3, used here under MIT) with its own
+notice kept in `generator/index.html`.
