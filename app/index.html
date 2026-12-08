@@ -925,7 +925,7 @@ function matchFrame(fr,F){
     const second=close[1]&&close[1].total>close[0].total-TH.ambiguous?close[1]:null;
     return {...base,...eventResult(fr,close[0],second,bg)}}
   if(topP&&topP.s>=TH.personal)return {...base,...personalResult(topP,ps)};
-  const loose=readLooseEvent(fr,F);if(loose)return {...base,...loose};
+  const loose=readLooseEvent(fr,F);if(loose){const inf=inferEvent(fr,F,loose);return inf?{...base,...inf}:{...base,...loose}}
   return {...base,status:"unknown",message:"A card is in view, but it doesn't match anything in the archive.",scores:{event:topE?topE.s:null,personal:topP?topP.s:null}}
 }
 /* ---------- corner marks: a dot in each corner, a ring at the top-left ---------- */
@@ -1042,7 +1042,7 @@ function bestGlyph(patch,list){let best=null;for(const t of list){let I=0,U=0;fo
 function readLooseEvent(fr,F){
   const st=ST.event,g=5,sp0=(1-2*st.gridMargin)/(g-1),sp=F.kind==="marks"?sp0*markFit(st,g,st.cardAspect,sp0):sp0,H=st.cardAspect,oy=(H-(g-1)*sp)/2,R=st.nodeRadius*sp,S=R*st.slotScale*st.idRatio;
   const byK=[],first=ROSTER.size?GLYPHS.filter(t=>ROSTER.has(t.reg)):GLYPHS;
-  const sizes=first===GLYPHS?[1,1.4]:[1,1.2,1.4,1.6,1.8],offs=first===GLYPHS?[-0.1,0,0.1]:[-0.2,-0.1,0,0.1,0.2];
+  const sizes=[1,1.2,1.4,1.6,1.8],offs=[-0.2,-0.1,0,0.1,0.2];
   for(const k of turnsOf(F)){const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),HI_W,H));const at=(x,y)=>{const i=Math.round(x*HI_W-0.5),j=Math.round(y*HI_W-0.5);return i<0||j<0||i>=norm.W||j>=norm.Hp?1:norm.n[j*norm.W+i]};
     const found=[];
     for(let r=0;r<g;r++)for(let c=0;c<g;c++){const cx=(1-(g-1)*sp)/2+c*sp,cy=oy+r*sp;
@@ -1061,7 +1061,53 @@ function readLooseEvent(fr,F){
   let opts=byK.filter(b=>b.found.length===maxN);
   const inRoster=opts.filter(b=>b.found.every(f=>ROSTER.has(f.reg)));if(inRoster.length)opts=inRoster;
   const uniq=new Map();for(const o of opts){const key=o.found.map(f=>f.reg).sort((a,b)=>a-b).join(",");if(!uniq.has(key))uniq.set(key,o)}
-  return {status:"loose",readings:[...uniq.values()].map(o=>o.found.map(f=>({reg:f.reg,iou:f.iou,names:ROSTER.has(f.reg)?[...ROSTER.get(f.reg)]:[]})))}}
+  return {status:"loose",seats:opts[0],readings:[...uniq.values()].map(o=>o.found.map(f=>({reg:f.reg,iou:f.iou,names:ROSTER.has(f.reg)?[...ROSTER.get(f.reg)]:[]})))}}
+
+/* A card whose meeting is not in the archive can still be read. A meeting's seat layout comes only from its date, time and head
+   count, so the seats read off the card narrow it to a few dates and times. Redraw each, keep the one that matches the card, and
+   read who is here from it. The voices stay in the archive, so this finds the meeting and the people, not the recordings */
+const SEAT_DAYS_BACK=400,SEAT_DAYS_AHEAD=14,INFER_MAX=40,INFER_CACHE=new Map();
+function seatCells(dv,tv,n){const tp=tv.split(":").map(Number),hh=tp[0]||0,mm=tp[1]||0;
+  const stamp=RING[Math.round(((hh%12)+mm/60)/12*16)%16],stampK=stamp.join(",");
+  const R=rng(hs(dv+"|"+tv));const cand=[];for(let r=0;r<5;r++)for(let c=0;c<5;c++)if(c+","+r!==stampK)cand.push([c,r]);
+  for(let i=cand.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[cand[i],cand[j]]=[cand[j],cand[i]]}
+  const cells=[];for(const gap of [2,1]){for(const p of cand){if(cells.length>=n)break;if(cells.some(s=>s[0]===p[0]&&s[1]===p[1]))continue;if(cells.every(s=>cheb(s,p)>=gap))cells.push(p)}if(cells.length>=n)break}
+  return cells}
+function seatCandidates(found){const n=found.length,at=new Map(found.map(f=>[f.c+","+f.r,f.reg])),out=[];
+  const today=new Date();today.setHours(12,0,0,0);
+  const pad=v=>String(v).padStart(2,"0"),dayStr=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  /* nearest days first: a card is usually scanned soon after it is printed */
+  const days=[];for(let d=0;d<=SEAT_DAYS_BACK;d++){days.push(-d);if(d&&d<=SEAT_DAYS_AHEAD)days.push(d)}
+  for(const off of days){const day=new Date(today.getTime()+off*864e5),dv=dayStr(day);
+    for(let m=0;m<1440;m++){const tv=pad(Math.floor(m/60))+":"+pad(m%60);const cells=seatCells(dv,tv,n);
+      if(cells.length===n&&cells.every(c=>at.has(c[0]+","+c[1]))){out.push({date:dv,time:tv,regs:cells.map(c=>at.get(c[0]+","+c[1]))});if(out.length>=INFER_MAX)return out}}}
+  return out}
+function inferEvent(fr,F,loose){const seats=loose.seats;if(!seats||seats.found.length<2)return null;
+  const found=seats.found,key=seats.k+"|"+found.map(f=>f.c+","+f.r+":"+f.reg).sort().join(" ");
+  let cands=INFER_CACHE.get(key);if(!cands){cands=seatCandidates(found);INFER_CACHE.set(key,cands)}
+  if(!cands.length)return null;
+  /* draw it the way the newest Generator 2.0 meeting in the archive was drawn, else with this build's defaults */
+  const tmpl=ARCHIVE.filter(e=>e.type==="event"&&e.machine).slice(-1)[0];
+  const quad=cardQuad(F,1),bg=surroundLevel(fr,quad),obs=new Map();
+  let best=null;const scored=[];
+  if(!cands.refs)cands.refs=new Map();
+  for(const c of cands){let top=null;const ck=c.date+"|"+c.time+"|"+F.kind+"|"+(tmpl?tmpl.createdAt+tmpl.title:"");let ref=cands.refs.get(ck);if(ref===undefined){ref=null;const people=c.regs.map(reg=>({reg,name:ROSTER.has(reg)?[...ROSTER.get(reg)][0]:"#"+reg,dur:10,env:[]}));
+    const entry={type:"event",inferred:true,title:c.date+" "+c.time+" · "+people.length+" people",createdAt:"",
+      inputs:{date:c.date,time:c.time,regen:0,layers:{stamp:true,slot:true,path:true,voice:true},people},
+      styles:tmpl?tmpl.styles:{event:{...ST.event},personal:{...ST.personal},glyph:{...FAB}},machine:tmpl?tmpl.machine:{...MC},marks:F.kind==="marks"};
+    let ce=null;try{ce=compOfEntry(entry)}catch(e){}
+    if(ce)ref={kind:"event",entry,comp:ce.comp,scene:ce.scene,aspect:ce.aspect,nodes:ce.nodes||null,holeR:ce.holeR||0,thinRim:!!ce.thinRim,paper:ce.paper||null,
+      vec:inkVec(ce.comp,MATCH_W,ALL_PRINTED(people.length)),fine:null};
+    cands.refs.set(ck,ref)}
+    if(!ref)continue;
+    for(const k of turnsOf(F)){const ok=ref.aspect.toFixed(3)+"|"+k;if(!obs.has(ok)){const r=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),MATCH_W,ref.aspect));obs.set(ok,unitVec(blur3(r.n.map(v=>1-v),r.W,r.Hp)))}
+      const sc=dot(ref.vec,obs.get(ok));if(!best||sc>best.s)best={ref,k,s:sc};if(!top||sc>top.s)top={ref,s:sc}}
+    if(top)scored.push(top)}
+  if(!best||best.s<TH.event)return null;
+  best.al=alignFrame(fr,turned(F,best.k),best.ref);
+  /* the card's own meeting may be sealed in the site's archive under what the card shows: say which ones to try */
+  const open=scored.filter(c=>c.s>=Math.max(TH.event,best.s-0.05)).sort((a,b)=>b.s-a.s).slice(0,3).map(c=>{const i=c.ref.entry.inputs;return {date:i.date,time:i.time,n:i.people.length}});
+  return {...eventResult(fr,best,null,bg),inferred:true,open}}
 
 /* ---------- archive ---------- */
 function lsRead(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[]}catch(e){return []}}
@@ -1073,11 +1119,11 @@ async function loadArchive(){
   const add=(arr,src)=>{let n=0;for(const x of arr){if(!validEntry(x))continue;const key=x.type+"|"+(x.createdAt||"")+"|"+JSON.stringify(x.inputs);if(seen.has(key))continue;seen.add(key);all.push(x);n++}if(n)archSources.push(n+" from "+src)};
   add(lsRead("mcg-archive"),"the generator in this browser");
   add(lsRead(ARCH_SCAN_KEY).concat(ARCH.extra||[]),"imported files");
-  const site=await openSiteArchive(savedCode());ARCH.site=site.status;if(site.status==="ok")add(site.entries,"this site's archive");else if(site.status==="bad")saveCode("");
-  ARCH.lock(site.status);
+  add(lsRead(OPENED_KEY),"cards scanned here");
   ARCHIVE=all;
-  ARCH.info(all.length?"Getting cards ready…":"");
-  if(all.length)await buildRefs(p=>ARCH.info("Getting cards ready… "+Math.round(p*100)+"%"));
+  ARCH.info("Getting cards ready…");
+  /* build even with an empty archive: the ID glyphs and generic personal cards still read, and a meeting can be found from its card */
+  await buildRefs(p=>ARCH.info("Getting cards ready… "+Math.round(p*100)+"%"));
   const ne=all.filter(x=>x.type==="event").length;
   ARCH.summary=all.length?(ne+" event"+(ne===1?"":"s")+", "+(all.length-ne)+" personal ("+archSources.join(", ")+")"):"none";
   ARCH.info("");
@@ -1088,11 +1134,33 @@ async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())
   const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length)return "No event or personal entries in that file.";
   const saved=lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok));if(!saved)ARCH.extra=(ARCH.extra||[]).concat(ok);
   await loadArchive();return saved?"":"Browser storage is full or unavailable, so the import lasts until you close this page."}
-/* the event code opens the site's encrypted archive; kept in this browser. Resolves to an error message, or "" */
-async function unlockArchive(code){if(!normCode(code))return "Enter the event code.";saveCode(code);await loadArchive();
-  return ARCH.site==="ok"?"":ARCH.site==="nocrypto"?"This browser can't open the archive. Open the page over https.":"That code doesn't open the archive. Check it and try again."}
+/* ---------- the site's archive, opened by the card itself (data/archive.cards.json, made by tools/archive-crypt.js) ----------
+   No code to type. Each meeting is sealed on its own under what its card shows: date, time and head count. A card the archive
+   doesn't know yet is found by its seats (inferEvent); then this opens that one meeting, for names and voices, and keeps it
+   in this browser. Nothing else in the file can be listed or read. Must match cardSecret in tools/archive-crypt.js */
+const SITE_CARDS="../data/archive.cards.json",OPENED_KEY="tqr-opened";
+let cardsFile=null;const cardTried=new Map();
+function siteCards(){if(!cardsFile)cardsFile=fetch(SITE_CARDS,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.format==="tqr-archive-cards/1"?j:null).catch(()=>null);return cardsFile}
+const b64u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function openCard(c){const j=await siteCards();if(!j||!(window.crypto&&crypto.subtle))return null;
+  const m="tqr-card|event|"+c.date+"|"+c.time+"|"+c.n;
+  try{const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(m),"PBKDF2",false,["deriveBits"]);
+    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:b64u8(j.salt),iterations:j.iter},base,512));
+    const id=[...bits.slice(32,48)].map(b=>b.toString(16).padStart(2,"0")).join("");if(!j.items[id])return null;
+    const blob=b64u8(j.items[id]),key=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-GCM",false,["decrypt"]);
+    const a=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:blob.slice(0,12)},key,blob.slice(12))));
+    return Array.isArray(a)?a.filter(validEntry):null}catch(e){return null}}
+/* after a card was read by its seats alone: open its meeting, if the site has it. Resolves true when the archive grew */
+async function openFromCard(r){if(!r||!r.inferred||!r.open)return false;
+  for(const c of r.open){const k=c.date+"|"+c.time+"|"+c.n;if(!cardTried.has(k))cardTried.set(k,openCard(c));const got=await cardTried.get(k);
+    if(got&&got.length){const keep=lsRead(OPENED_KEY),have=new Set(keep.map(x=>JSON.stringify(x.inputs)));const add=got.filter(x=>!have.has(JSON.stringify(x.inputs)));
+      if(add.length&&!lsWrite(OPENED_KEY,keep.concat(add)))ARCH.extra=(ARCH.extra||[]).concat(add);
+      await loadArchive();return true}}
+  return false}
+/* read a frame, and if it was a meeting found by its seats, open that meeting and read again */
+async function scanFrameFull(fr){let r=scanFrame(fr);if(r&&r.inferred&&await openFromCard(r))r=scanFrame(fr);return r}
 async function clearImported(){try{localStorage.removeItem(ARCH_SCAN_KEY)}catch(e){}ARCH.extra=[];await loadArchive()}
-return {prepare,scanFrame,loadArchive,importArchive,clearImported,unlockArchive,recordingURL,ARCH,archive:()=>ARCHIVE,MAX_REG};
+return {prepare,scanFrame,openFromCard,loadArchive,importArchive,clearImported,recordingURL,ARCH,archive:()=>ARCHIVE,MAX_REG};
 })();
 </script>
 <script>
@@ -1363,7 +1431,6 @@ scan:()=>{const D=data();if(!D.events.length)return`<section><h1 class="d1">Scan
  <p class="fine scmsg" id="sc-msg" role="status" aria-live="polite">${esc(SC.msg||'')}</p>
  <div class="scanacts">${live?`<button class="btn pri" data-act="cam" id="sc-cam">${SC.stream?'Stop camera':'Start camera'}</button>`:''}<label class="btn${live?'':' pri'}" for="sc-file">Photo</label><input class="vh" type="file" id="sc-file" accept="image/*" capture="environment"><button class="btn sm" data-act="torch" id="sc-torch" hidden aria-pressed="false">Light</button></div>
  <p class="fine" id="sc-arch">${esc(SC.info)}</p>
- <form id="sc-code" novalidate ${SC.locked?'':'hidden'}><label for="sc-code-in">Event code<input id="sc-code-in" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p class="err" id="sc-code-err" role="alert">${esc(SC.codeErr||'')}</p><button class="btn pri">Open</button></form>
  <h2 class="lab">No card? <span class="badgetag">sample</span></h2>
  <div class="demo">${pool.map(p=>`<button data-act="demoscan" data-id="${p.id}" aria-label="Demo scan: ${esc(p.n)}">${gsvg(p.id,INK)}<span><b>${esc(p.n)}</b><span>${esc(p.a)}</span></span></button>`).join('')||'<p class="meta">You’ve collected everyone in the sample.</p>'}</div></section>`},
 kept:ev=>{const e=findEnc(UI.kept);if(!e)return'';const col=colorOf(ev,e),V=VEN[CAT[ev.code].venue];
@@ -1492,10 +1559,10 @@ window.TangibleQR={receive};
 /* ================= the reader: camera, photos and what a card means here =================
    A personal ID card brings one person. An event card (or a stack of them) shows who was there, and who is here now:
    pick the people to keep. Cards are matched against the generator's archive (same site, or an imported .json). */
-const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'',msg:'',last:null,locked:false,codeErr:''};
+const SC={stream:null,loop:0,ms:300,streak:null,torch:false,resume:false,info:'',msg:'',last:null,fr:null};
 const ENG=window.TQREngine;
 if(ENG){ENG.ARCH.info=t=>{SC.info=t;const el=$('#sc-arch');if(el)el.textContent=t};
- ENG.ARCH.lock=status=>{const on=status==='locked'||status==='bad'||status==='nocrypto';SC.locked=on;SC.codeErr=status==='bad'?'That code doesn’t open the archive.':status==='nocrypto'?'This browser can only open the archive over https. Use the https link.':'';const f=$('#sc-code');if(f){f.hidden=!on;const er=$('#sc-code-err');if(er)er.textContent=SC.codeErr}};ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
+ ENG.loadArchive().catch(()=>{SC.info='The card archive could not be prepared.'})}
 else SC.info='The card reader is not built into this copy. Run tools/build.js.';
 const scMsg=t=>{SC.msg=t;const el=$('#sc-msg');if(el)el.textContent=t};
 async function camStart(){if(!ENG)return;if(!window.isSecureContext)return scMsg('The live camera needs a secure (https) link. Take a photo instead.');
@@ -1511,14 +1578,14 @@ function camStop(){clearTimeout(SC.loop);SC.loop=0;if(SC.stream){SC.stream.getTr
  const v=$('#sc-video');if(v){v.hidden=true;v.srcObject=null}const b=$('#sc-cam');if(b)b.textContent='Start camera';const tb=$('#sc-torch');if(tb)tb.hidden=true}
 const scFinal=r=>r&&(r.status==='event'||r.status==='personal'||r.status==='loose');
 const scKey=r=>r.status==='event'?'e|'+r.entry.createdAt+'|'+r.entry.title+'|'+r.people.map(p=>p.present?1:0).join(''):r.status==='personal'?'p|'+r.cands.map(c=>c.reg).join(','):'l|'+r.readings.map(x=>x.map(f=>f.reg).join(',')).join(';');
-function scRead(src){let r=null;try{const fr=ENG.prepare(src);r=fr?ENG.scanFrame(fr):null}catch(e){console.error(e);r={status:'error',message:'Something went wrong while reading the card.'}}return r}
+function scRead(src){let r=null;try{const fr=ENG.prepare(src);SC.fr=fr;r=fr?ENG.scanFrame(fr):null}catch(e){console.error(e);r={status:'error',message:'Something went wrong while reading the card.'}}return r}
 function scTick(){SC.loop=setTimeout(()=>{if(!SC.stream)return;if(UI.screen!=='scan')return camStop();const v=$('#sc-video');if(!v||v.readyState<2)return scTick();
  const t0=performance.now(),r=scRead(v);SC.ms=.7*SC.ms+.3*(performance.now()-t0);
  if(scFinal(r)){const key=scKey(r);SC.streak=SC.streak&&SC.streak.key===key?{key,n:SC.streak.n+1}:{key,n:1};scMsg('Card found. Hold still.');
-  if(SC.streak.n>=2||(r.status==='event'&&r.score>.93&&!r.ambiguous)){if(navigator.vibrate)navigator.vibrate(60);camStop();return scResult(r)}}
+  if(SC.streak.n>=2||(r.status==='event'&&r.score>.93&&!r.ambiguous)){if(navigator.vibrate)navigator.vibrate(60);camStop();return scSettle(r)}}
  else{SC.streak=null;if(r&&r.message)scMsg(r.message)}scTick()},Math.max(120,Math.min(1200,SC.ms)))}
 function scPhoto(file){if(!ENG)return;camStop();const img=$('#sc-photo'),url=URL.createObjectURL(file);
- img.onload=()=>{img.hidden=false;$('#sc-idle').hidden=true;scMsg('Reading the card…');setTimeout(()=>{const r=scRead(img);if(scFinal(r)){scMsg('Card read.');scResult(r)}else scMsg((r&&r.message)||'No card found in that photo.')},30)};
+ img.onload=()=>{img.hidden=false;$('#sc-idle').hidden=true;scMsg('Reading the card…');setTimeout(()=>{const r=scRead(img);if(scFinal(r)){scMsg('Card read.');scSettle(r)}else scMsg((r&&r.message)||'No card found in that photo.')},30)};
  img.onerror=()=>scMsg('That photo couldn’t be opened. Try a JPG or PNG.');img.src=url}
 const roster=reg=>{const n=new Set();for(const e of ENG.archive()){if(e.type==='personal'&&+e.inputs.reg===reg&&e.inputs.name)n.add(e.inputs.name);if(e.type==='event')for(const p of e.inputs.people||[])if(+p.reg===reg&&p.name)n.add(p.name)}return[...n]};
 /* The card carries only a registration number. Who that is (name, affiliation, line, interests) comes from what people
@@ -1527,6 +1594,9 @@ function publishProfile(ev,u){if(!ev||!u.reg)return;DB.directory=DB.directory||{
 function profileFor(reg){const D=DB.directory||{},ev=curEv();if(ev&&D[ev.code+'|'+reg])return D[ev.code+'|'+reg];let best=null;for(const k in D){const x=D[k];if(x.reg===reg&&(!best||x.at>best.at))best=x}return best}
 const cardOf=(reg,name)=>{const p=profileFor(+reg);return {id:'reg-'+reg,name:(p&&p.name)||name||('Card No. '+reg),affiliation:p?p.aff:'',tags:p?p.tags:[],line:p?p.line:''}};
 const nameOf=(reg,name)=>{const p=profileFor(+reg);return (p&&p.name)||name||''};
+/* a meeting found by its seats alone: open it from the site's archive (no code needed), then read the same frame again */
+function scSettle(r){const fr=SC.fr;if(!r||!r.inferred||!fr)return scResult(r);scMsg('Opening this meeting…');
+ ENG.openFromCard(r).then(ok=>{let r2=r;if(ok){try{r2=ENG.scanFrame(fr)||r}catch(e){}}scMsg('Card read.');scResult(r2)})}
 function scResult(r){SC.last=r;
  if(r.status==='personal'){const c=r.cands;if(c.length===1)return receive(cardOf(c[0].reg,c[0].names[0]));
   const list=c.flatMap(x=>{const d=nameOf(x.reg,'');return (d?[d]:x.names.length?x.names:['']).map(n=>({reg:x.reg,name:n,note:'Registration No. '+x.reg}))});
@@ -1630,7 +1700,6 @@ document.addEventListener('input',e=>{const el=e.target;
  if(el.id&&el.id.startsWith('otp-')){const d=el.value.replace(/\D/g,'');if(d.length>1){d.slice(0,6).split('').forEach((c,i)=>{const b=$('#otp-'+i);if(b)b.value=c});$('#otp-5').focus();return}el.value=d;if(d){const n=$('#otp-'+(+el.id.slice(4)+1));n&&n.focus()}}
  if(el.id==='q'){UI.q=el.value;const ev=curEv();$('#moments').innerHTML=momentsList(ev)}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
- if(f.id==='sc-code'){if(!ENG)return;const er=$('#sc-code-err'),inp=$('#sc-code-in');er.textContent='Opening…';ENG.unlockArchive(inp.value).then(err=>{SC.codeErr=err;er.textContent=err;if(!err){inp.value='';toast('Card archive opened')}});return}
  if(f.id==='f-signup'){const name=$('#su-name').value.trim(),email=$('#su-email').value.trim().toLowerCase(),pass=$('#su-pass').value,err=$('#su-err');
   if(!name)return err.textContent='Add your name.';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return err.textContent='That email doesn’t look right.';if(pass.length<8)return err.textContent='Use at least 8 characters for your password.';
   if(DB.accounts[email])return err.textContent='There’s already an account with that email on this device. Sign in instead.';

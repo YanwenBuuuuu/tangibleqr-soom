@@ -9,7 +9,7 @@
 //
 // archive.json is the list exported from the generator (Archive -> Export archive JSON); kept recordings come with it.
 // Each recording is encrypted into its own file with a random key; the key is stored inside the encrypted archive, so a
-// recording can only be played by someone who has the event code. Keep archive.json out of the repository (.gitignore),
+// recording can only be played by someone who has the event code, or (data/archive.cards.json) that meeting's card. Keep archive.json out of the repository (.gitignore),
 // and share the event code with the team privately, never in the repository.
 const fs=require("fs"),path=require("path");const {subtle}=globalThis.crypto;
 const DATA=process.env.TQR_DATA_DIR||path.join(__dirname,"..","data"),ENC=path.join(DATA,"archive.enc.json"),AUD=path.join(DATA,"audio"),ITER=250000;
@@ -31,6 +31,23 @@ async function sealRecordings(list){fs.mkdirSync(AUD,{recursive:true});let n=0;c
   const used=new Set(peopleOf(list).map(p=>p.rec&&p.rec.id).filter(Boolean));let gone=0;
   for(const f of fs.readdirSync(AUD))if(f.endsWith(".bin")&&!used.has(f.slice(0,-4))){fs.unlinkSync(path.join(AUD,f));gone++}
   return {n,gone,total:used.size}}
+/* data/archive.cards.json: the same meetings, each sealed on its own with what its card shows (date, time, head count), so the
+   scanner and the app need no code. Holding a meeting's card opens that meeting and nothing else; the file can't be listed.
+   Each lookup costs a full key derivation, which slows guessing, but date, time and head count are a small space: this keeps
+   the archive out of casual view, it is not strong secrecy. Must match cardSecret in tools/scanner.template.html */
+const CARD_ITER=100000;
+const cardMaterial=e=>"tqr-card|event|"+e.inputs.date+"|"+e.inputs.time+"|"+(e.inputs.people||[]).length;
+async function cardSecret(material,salt,iter){const base=await subtle.importKey("raw",new TextEncoder().encode(material),"PBKDF2",false,["deriveBits"]);
+  const bits=new Uint8Array(await subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:iter},base,512));
+  return {id:Buffer.from(bits.slice(32,48)).toString("hex"),key:await subtle.importKey("raw",bits.slice(0,32),"AES-GCM",false,["encrypt","decrypt"])}}
+async function sealByCard(list){const groups=new Map();
+  for(const e of list){if(!e||e.type!=="event"||!e.inputs||!e.inputs.date||!e.inputs.time)continue;const m=cardMaterial(e);if(!groups.has(m))groups.set(m,[]);const {thumb,...rest}=e;groups.get(m).push(rest)}
+  const salt=crypto.getRandomValues(new Uint8Array(16)),items={};
+  for(const [m,entries] of groups){const {id,key}=await cardSecret(m,salt,CARD_ITER),iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=await subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(entries)));items[id]=b64(Buffer.concat([Buffer.from(iv),Buffer.from(new Uint8Array(ct))]))}
+  const sorted={};for(const id of Object.keys(items).sort())sorted[id]=items[id];/* no order to give away which is which */
+  fs.writeFileSync(path.join(DATA,"archive.cards.json"),JSON.stringify({format:"tqr-archive-cards/1",kdf:"PBKDF2-SHA256",iter:CARD_ITER,salt:b64(salt),items:sorted})+"\n");
+  return groups.size}
 (async()=>{const [mode,...args]=process.argv.slice(2),code=process.env.TQR_EVENT_CODE;
   if(mode==="attach"){const [file,when,reg,audio]=args;if(!file||!when||!reg||!audio){console.error('Usage: node tools/archive-crypt.js attach archive.json "YYYY-MM-DD HH:MM" <reg> <recording>');process.exit(2)}
     const list=JSON.parse(fs.readFileSync(file,"utf8")),[d,t]=when.trim().split(/\s+/),mime=MIME[path.extname(audio).toLowerCase()]||"audio/mpeg";
@@ -44,7 +61,8 @@ async function sealRecordings(list){fs.mkdirSync(AUD,{recursive:true});let n=0;c
     const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
     const ct=await subtle.encrypt({name:"AES-GCM",iv},await keyFor(code,salt,"encrypt"),new TextEncoder().encode(JSON.stringify(list)));
     fs.writeFileSync(ENC,JSON.stringify({format:"tqr-archive-enc/1",kdf:"PBKDF2-SHA256",iter:ITER,cipher:"AES-GCM-256",salt:b64(salt),iv:b64(iv),ct:b64(new Uint8Array(ct))})+"\n");
-    console.error("Wrote data/archive.enc.json ("+list.length+" entries) with "+rs.total+" recording(s)"+(rs.n?", "+rs.n+" newly encrypted":"")+(rs.gone?", "+rs.gone+" unused removed":"")+".")}
+    const nc=await sealByCard(list);
+    console.error("Wrote data/archive.enc.json ("+list.length+" entries) and data/archive.cards.json ("+nc+" meetings) with "+rs.total+" recording(s)"+(rs.n?", "+rs.n+" newly encrypted":"")+(rs.gone?", "+rs.gone+" unused removed":"")+".")}
   else{const j=JSON.parse(fs.readFileSync(ENC,"utf8"));
     try{const pt=await subtle.decrypt({name:"AES-GCM",iv:unb64(j.iv)},await keyFor(code,unb64(j.salt),"decrypt",j.iter),unb64(j.ct));process.stdout.write(Buffer.from(pt).toString("utf8")+"\n")}
     catch(e){console.error("That code doesn't open data/archive.enc.json.");process.exit(1)}}
