@@ -292,7 +292,8 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
     <div class="group">
       <h2>Send to the site</h2>
       <p class="note" id="srvState"></p>
-      <form class="row" id="srvForm"><label for="srvKey">GitHub token</label><input type="password" id="srvKey" autocomplete="off" spellcheck="false"><button class="btn">Save</button></form>
+      <form class="row" id="srvForm"><label for="srvKey">GitHub token</label><input type="password" id="srvKey" autocomplete="off" spellcheck="false" lang="en" inputmode="latin"><button class="btn">Save</button></form>
+      <p class="err" id="srvErr" aria-live="polite"></p>
       <p class="note">Make one at github.com → Settings → Developer settings → Fine-grained tokens: repository soomsoomsoom/tangibleqr only, Contents read and write. It stays in this browser.</p>
       <div class="row"><button class="btn" id="srvAll">Send all saved meetings</button><button class="btn" id="srvForget" hidden>Remove token</button></div>
     </div>
@@ -953,7 +954,11 @@ function autoArchive(){if(state.tab!=="event")return;const e=entryFromState();
    about the meeting. Several computers can send at once: a commit that loses the race is redone on top of the other. */
 const SITE_REPO="soomsoomsoom/tangibleqr",SITE_BRANCH="main",GH_API="https://api.github.com";
 const TOKEN_KEY="tqr-gh-token",SENT_KEY="tqr-card-sent";
-const ghToken=()=>lsGet(TOKEN_KEY)||"";
+/* a token is plain ASCII (github_pat_… or ghp_…). Pasting can bring along spaces, line breaks or invisible characters, and a
+   header can't carry anything outside Latin-1, so keep only what a token can hold and check its shape */
+const cleanToken=v=>String(v||"").replace(/[^A-Za-z0-9_]/g,"");
+const tokenOK=v=>/^(github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{30,})$/.test(v);
+const ghToken=()=>{const t=cleanToken(lsGet(TOKEN_KEY));return tokenOK(t)?t:""};
 function sentKeys(){try{return new Set(JSON.parse(lsGet(SENT_KEY)||"[]"))}catch(e){return new Set()}}
 function markSent(k){const s=sentKeys();s.add(k);lsSet(SENT_KEY,JSON.stringify([...s]))}
 /* a meeting's identity regardless of recordings, so a later send with a recording replaces the earlier one */
@@ -1002,9 +1007,11 @@ async function sendToSite(entry){if(entry.type!=="event"||!(entry.inputs.people|
       catch(err){if(err.status!==422)throw err}/* someone else committed first: redo on top of theirs */}
     return "The site kept changing while sending. Export again."}
   catch(err){return err.status===401?"The GitHub token isn't valid. Enter a new one under Archive → Send to the site.":err.status===403||err.status===404?"This GitHub token can't write to "+SITE_REPO+". It needs Contents: read and write on that repository.":"Couldn't send the meeting: "+err.message}}
-function srvRender(){const has=!!ghToken();$("srvState").textContent=has?"Exported meetings are added to the site automatically. Phones can scan them a minute or two later.":"Enter a GitHub token once on this computer. Exported meetings are then added to the site, so any phone can scan them.";
+function srvRender(){const has=!!ghToken();if(lsGet(TOKEN_KEY)&&!has){try{localStorage.removeItem(TOKEN_KEY)}catch(e){}$("srvErr").textContent="The saved GitHub token had characters a token can't have. Paste it again."}$("srvState").textContent=has?"Exported meetings are added to the site automatically. Phones can scan them a minute or two later.":"Enter a GitHub token once on this computer. Exported meetings are then added to the site, so any phone can scan them.";
   $("srvForm").hidden=has;$("srvForget").hidden=!has;$("srvAll").hidden=!has}
-$("srvForm").addEventListener("submit",e=>{e.preventDefault();const v=$("srvKey").value.trim();if(!v)return;lsSet(TOKEN_KEY,v);$("srvKey").value="";srvRender();toast("Saved on this computer")});
+$("srvForm").addEventListener("submit",e=>{e.preventDefault();const raw=$("srvKey").value;if(!raw.trim())return;const v=cleanToken(raw);
+  if(!tokenOK(v)){$("srvErr").textContent="That doesn't look like a GitHub token. Copy it again from GitHub: it starts with github_pat_ and has only letters, numbers and _.";return}
+  $("srvErr").textContent="";lsSet(TOKEN_KEY,v);$("srvKey").value="";srvRender();toast("Saved on this computer")});
 $("srvForget").onclick=()=>{try{localStorage.removeItem(TOKEN_KEY)}catch(e){}srvRender()};
 $("srvAll").onclick=async()=>{const list=localArchive().filter(x=>x.type==="event"&&!sentKeys().has(entryKey(x)));let ok=0,last="";$("srvAll").disabled=true;
   for(const x of list){const r=await sendToSite(x);if(r==="ok")ok++;else last=r}
