@@ -610,7 +610,7 @@ function renderResult(r){const box=$("result");box.hidden=false;let h="";
     if(r.brightBg)h+='<p class="warn">To see who is present, put the cards on a dark surface. On a light one the holes can\'t be seen.</p>';
     if(r.ambiguous)h+='<p class="warn">Could also be "'+escapeHtml(r.ambiguous.title)+'". Scan again.</p>';
     h+='<div class="people">';
-    ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+' · '+escapeHtml(p.dur)+' s recording</div></div>'+
+    ps.forEach(p=>{const pres=p.present;h+='<div class="person'+(pres===false?' absent':'')+'"><span class="order">'+(p.i+1)+'</span><div><div class="n">'+escapeHtml(p.name)+'</div><div class="m">ID #'+escapeHtml(p.reg)+'</div></div>'+
       (pres===null?'':'<span class="badge '+(pres?'here':'away')+'">'+(pres?'present':'not present')+'</span>')+
       (pres&&hasVoice(p)?'<audio controls preload="none" data-v="'+p.i+'"></audio>':'')+'</div>'});
     h+='</div>';
