@@ -83,6 +83,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted)}
     <span class="btn" id="photoBtn">Photo<input type="file" id="photoIn" accept="image/*" capture="environment" aria-label="Take or choose a photo"></span>
     <button class="btn" id="againBtn" hidden>Scan again</button>
   </div>
+  <p class="note" id="howTo">Lay the card on a dark surface before you scan. To see who is here, stack everyone's cards on it.</p>
   <p class="note" id="secureNote" hidden>The live camera needs https. Use Photo.</p>
   <p class="status" id="status" role="status" aria-live="polite"></p>
 
@@ -903,7 +904,7 @@ async function startCamera(){
   if(caps.focusMode&&caps.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{});
   torchOn=false;$("torchBtn").hidden=!caps.torch;$("torchBtn").setAttribute("aria-pressed","false");
   video.srcObject=stream;video.hidden=false;photo.hidden=true;$("viewerEmpty").hidden=true;await video.play().catch(()=>{});
-  $("camBtn").textContent="Stop camera";$("againBtn").hidden=true;$("result").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}
+  $("camBtn").textContent="Stop camera";$("againBtn").hidden=true;$("result").hidden=true;streak={key:null,n:0};setStatus("Looking for a card on a dark surface.");tick()}
 function stopCamera(){clearTimeout(loopT);loopT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("camBtn").textContent="Start camera";$("torchBtn").hidden=true}
 let torchOn=false,resumeCam=false;
 $("torchBtn").onclick=()=>{const t=stream&&stream.getVideoTracks()[0];if(!t)return;torchOn=!torchOn;t.applyConstraints({advanced:[{torch:torchOn}]}).then(()=>$("torchBtn").setAttribute("aria-pressed",String(torchOn))).catch(()=>{torchOn=false})};
@@ -911,7 +912,7 @@ $("torchBtn").onclick=()=>{const t=stream&&stream.getVideoTracks()[0];if(!t)retu
 document.addEventListener("visibilitychange",()=>{if(document.hidden){resumeCam=!!stream&&!!loopT;if(stream)stopCamera()}else if(resumeCam){resumeCam=false;startCamera()}});
 if(!window.isSecureContext){$("camBtn").hidden=true;$("secureNote").hidden=false;$("photoBtn").classList.add("primary");$("viewerEmpty").textContent="Card on a dark surface"}
 $("camBtn").onclick=()=>stream?stopCamera():startCamera();
-$("againBtn").onclick=()=>{$("result").hidden=true;clearOverlay();if(stream){$("againBtn").hidden=true;streak={key:null,n:0};setStatus("Looking for a card.");tick()}else startCamera()};
+$("againBtn").onclick=()=>{$("result").hidden=true;clearOverlay();if(stream){$("againBtn").hidden=true;streak={key:null,n:0};setStatus("Looking for a card on a dark surface.");tick()}else startCamera()};
 /* pace the scans by how long one takes, so a slow phone keeps the preview smooth */
 let scanMs=300;
 function tick(){loopT=setTimeout(()=>{if(!stream)return;if(video.readyState<2){tick();return}const t0=performance.now();const fr=prepare(video);if(fr){const r=runScan(fr,true);scanMs=0.7*scanMs+0.3*(performance.now()-t0);if(r&&isFinal(r)){const key=resultKey(r);streak=streak.key===key?{key,n:streak.n+1}:{key,n:1};if(streak.n>=2||(r.status==="event"&&r.score>0.93&&!r.ambiguous)){if(navigator.vibrate)navigator.vibrate(60);$("againBtn").hidden=false;loopT=null;setStatus("Card read. Scan again to read another.");return}}else streak={key:null,n:0}}tick()},Math.max(120,Math.min(1200,scanMs)))}
