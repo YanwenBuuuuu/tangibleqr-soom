@@ -13,12 +13,14 @@
  *
  * Set up (once, by the account that will own the data):
  *   1. Create a Google Sheet. Extensions -> Apps Script. Paste this file as Code.gs.
- *   2. Run setup() once and allow access. It makes the "cards" sheet, a Drive folder for recordings, the salt, and a
- *      team write key, and prints the key in the execution log.
+ *   2. Run setup() once and allow access. It makes the "cards" sheet, a Drive folder for recordings and the salt.
  *   3. Deploy -> New deployment -> Web app. Execute as: Me. Who has access: Anyone. Copy the web app URL.
- *   4. Put the URL in CARD_SERVER in generator/index.html and run node tools/build.js. Give the write key to the team
- *      privately; each team member enters it once in the generator (Archive -> Card server).
+ *   4. Put the URL in CARD_SERVER in generator/index.html and run node tools/build.js.
+ *
+ * WRITE_KEY is built into the generator (CARD_WRITE_KEY) so no one has to enter it. It is public with the page: it lets
+ * anyone add sealed meetings, but not read any. To change it, change it in both places and deploy a new version.
  */
+const WRITE_KEY = 'L7CmsfK9_ohX7QkNEVpP';
 const CELL = 45000; // a sheet cell holds 50,000 characters; long groups span several cells
 
 function setup() {
@@ -28,8 +30,7 @@ function setup() {
   if (!props.getProperty('SALT')) props.setProperty('SALT', Utilities.base64Encode(randomBytes(16)));
   if (!props.getProperty('ITER')) props.setProperty('ITER', '200000');
   if (!props.getProperty('FOLDER')) props.setProperty('FOLDER', DriveApp.createFolder('TangibleQR recordings').getId());
-  if (!props.getProperty('WRITE_KEY')) props.setProperty('WRITE_KEY', Utilities.getUuid().replace(/-/g, '').slice(0, 20));
-  Logger.log('Team write key: ' + props.getProperty('WRITE_KEY'));
+  Logger.log('Ready. Now deploy it as a web app.');
 }
 
 function randomBytes(n) {
@@ -72,7 +73,7 @@ function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json({ error: 'json' }); }
   const props = PropertiesService.getScriptProperties();
-  if (!b.key || b.key !== props.getProperty('WRITE_KEY')) return json({ error: 'key' });
+  if (!b.key || b.key !== WRITE_KEY) return json({ error: 'key' });
   if (!validId(b.id)) return json({ error: 'id' });
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);

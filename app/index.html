@@ -688,6 +688,9 @@ async function recordingURL(rec){if(!rec)return null;
    Seats are a small space, so this keeps meetings out of casual view; it is not strong secrecy. Writing needs the team's
    key (kept in the generator's browser, never in the repository). Set CARD_SERVER to the web app URL after deploying. */
 const CARD_SERVER="";
+/* the team write key, built in so no one has to enter it. It is public with the page: anyone could add sealed meetings or
+   replace one whose seats they guess, but nothing can be read with it. To change it, change WRITE_KEY in Code.gs too */
+const CARD_WRITE_KEY="L7CmsfK9_ohX7QkNEVpP";
 const u8b64=u=>{let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 async function cardServer(action,params,body){if(!CARD_SERVER)return null;
   try{let r;if(body)r=await fetch(CARD_SERVER,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action,...body})});

@@ -685,6 +685,9 @@ async function recordingURL(rec){if(!rec)return null;
    Seats are a small space, so this keeps meetings out of casual view; it is not strong secrecy. Writing needs the team's
    key (kept in the generator's browser, never in the repository). Set CARD_SERVER to the web app URL after deploying. */
 const CARD_SERVER="";
+/* the team write key, built in so no one has to enter it. It is public with the page: anyone could add sealed meetings or
+   replace one whose seats they guess, but nothing can be read with it. To change it, change WRITE_KEY in Code.gs too */
+const CARD_WRITE_KEY="L7CmsfK9_ohX7QkNEVpP";
 const u8b64=u=>{let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 async function cardServer(action,params,body){if(!CARD_SERVER)return null;
   try{let r;if(body)r=await fetch(CARD_SERVER,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action,...body})});
@@ -958,7 +961,7 @@ function autoArchive(){if(state.tab!=="event")return;const e=entryFromState();
   if(!sentKeys().has(entryKey(e)))sendToServer(e).then(r=>{if(r==="ok")toast("Sent to the card server. Any phone can scan this card now.");else if(r!=="nokey"&&r!=="noserver")toast(r)})}
 /* ---------- sending meetings to the card server (see CARD_SERVER) ---------- */
 const SRV_KEY="tqr-card-key",SENT_KEY="tqr-card-sent";
-const writeKey=()=>lsGet(SRV_KEY)||"";
+const writeKey=()=>lsGet(SRV_KEY)||CARD_WRITE_KEY;
 function sentKeys(){try{return new Set(JSON.parse(lsGet(SENT_KEY)||"[]"))}catch(e){return new Set()}}
 function markSent(k){const s=sentKeys();s.add(k);lsSet(SENT_KEY,JSON.stringify([...s]))}
 /* a meeting's identity regardless of recordings, so a later send with a recording replaces the earlier one */
@@ -986,8 +989,8 @@ async function sendToServer(entry){if(!CARD_SERVER)return "noserver";const wk=wr
     if(!r||!r.ok)return r&&r.error==="key"?"The team write key isn't right. Check it under Archive → Card server.":"The card server didn't take the meeting. Try exporting again.";
     markSent(entryKey(entry));return "ok"}
   catch(err){return "Couldn't send the meeting: "+err.message}}
-function srvRender(){const has=!!writeKey();$("srvState").textContent=!CARD_SERVER?"No card server is set up for this site. Meetings stay in this browser.":has?"Exported meetings go to the card server, so any phone can scan them.":"Enter the team write key once on this computer. Exported meetings then go to the card server, so any phone can scan them.";
-  $("srvForm").hidden=!CARD_SERVER||has;$("srvForget").hidden=!has;$("srvAll").hidden=!CARD_SERVER||!has}
+function srvRender(){const has=!!writeKey();$("srvState").textContent=!CARD_SERVER?"No card server is set up for this site. Meetings stay in this browser.":has?"Exported meetings go to the card server automatically, so any phone can scan them.":"Enter the team write key once on this computer. Exported meetings then go to the card server, so any phone can scan them.";
+  $("srvForm").hidden=!CARD_SERVER||has;$("srvForget").hidden=!lsGet(SRV_KEY);$("srvAll").hidden=!CARD_SERVER||!has}
 $("srvForm").addEventListener("submit",e=>{e.preventDefault();const v=$("srvKey").value.trim();if(!v)return;lsSet(SRV_KEY,v);$("srvKey").value="";srvRender();toast("Saved on this computer")});
 $("srvForget").onclick=()=>{try{localStorage.removeItem(SRV_KEY)}catch(e){}srvRender()};
 $("srvAll").onclick=async()=>{const list=localArchive().filter(x=>x.type==="event");let ok=0,last="";$("srvAll").disabled=true;
