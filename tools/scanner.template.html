@@ -525,27 +525,21 @@ async function importArchive(file){let arr;try{arr=JSON.parse(await file.text())
   const ok=arr.filter(validEntry).map(({thumb,...r})=>r);if(!ok.length)return "No event or personal entries in that file.";
   const saved=lsWrite(ARCH_SCAN_KEY,lsRead(ARCH_SCAN_KEY).concat(ok));if(!saved)ARCH.extra=(ARCH.extra||[]).concat(ok);
   await loadArchive();return saved?"":"Browser storage is full or unavailable, so the import lasts until you close this page."}
-/* ---------- the site's archive, opened by the card itself: the card server (CARD_SERVER, filled by the generator) and
-   data/archive.cards.json (made by tools/archive-crypt.js) ----------
+/* ---------- the site's archive, opened by the card itself (data/archive.cards.json: the generator adds to it when a card
+   is exported, and tools/archive-crypt.js can too) ----------
    No code to type. Each meeting is sealed on its own under its card's seats (which grid cells hold an ID). A card the scanner
    doesn't know yet is read for its seats (readLooseEvent); then this opens the meetings with those seats, for the date, names
    and voices, and keeps them in this browser. Nothing else in the file can be listed or read. Must match tools/archive-crypt.js */
 const SITE_CARDS="../data/archive.cards.json",OPENED_KEY="tqr-opened";
 let cardsFile=null;const cardTried=new Map();
 function siteCards(){if(!cardsFile)cardsFile=fetch(SITE_CARDS,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.format==="tqr-archive-cards/2"?j:null).catch(()=>null);return cardsFile}
-const b64u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function openCard(seats){const j=await siteCards();if(!j||!(window.crypto&&crypto.subtle))return null;
-  try{const base=await crypto.subtle.importKey("raw",new TextEncoder().encode("tqr-card|seats|"+seats),"PBKDF2",false,["deriveBits"]);
-    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:b64u8(j.salt),iterations:j.iter},base,512));
-    const id=[...bits.slice(32,48)].map(b=>b.toString(16).padStart(2,"0")).join("");if(!j.items[id])return null;
-    const blob=b64u8(j.items[id]),key=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-GCM",false,["decrypt"]);
-    const a=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:blob.slice(0,12)},key,blob.slice(12))));
-    return Array.isArray(a)?a.filter(validEntry):null}catch(e){return null}}
+  try{const {id,key}=await seatSecret(seats,j.salt,j.iter);if(!j.items[id])return null;const a=await openJSON(key,j.items[id]);return Array.isArray(a)?a.filter(validEntry):null}catch(e){return null}}
 /* after a card the archive doesn't know: open the meetings with its seats, if the site has them. Resolves true when the archive grew */
 async function openFromCard(r){if(!r||r.status!=="loose"||!r.open)return false;
-  for(const seats of r.open){if(!cardTried.has(seats))cardTried.set(seats,Promise.all([serverMeetings(seats),openCard(seats)]).then(([a,b])=>a.concat(b||[]).filter(validEntry)));const got=await cardTried.get(seats);
+  for(const seats of r.open){if(!cardTried.has(seats))cardTried.set(seats,openCard(seats));const got=await cardTried.get(seats);
     /* not there (yet): a card printed a moment ago may still be on its way, so ask again later */
-    if(!got||!got.length){setTimeout(()=>cardTried.delete(seats),15000);continue}
+    if(!got||!got.length){setTimeout(()=>{cardTried.delete(seats);cardsFile=null},15000);continue}
     if(got&&got.length){const keep=lsRead(OPENED_KEY),have=new Set(keep.map(x=>JSON.stringify(x.inputs)));const add=got.filter(x=>!have.has(JSON.stringify(x.inputs)));
       if(add.length&&!lsWrite(OPENED_KEY,keep.concat(add)))ARCH.extra=(ARCH.extra||[]).concat(add);
       if(add.length){await loadArchive();return true}}}

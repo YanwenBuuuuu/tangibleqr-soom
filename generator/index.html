@@ -290,10 +290,11 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
       <p class="note">Each entry stores its inputs and both styles, so opening it regenerates the exact pattern.</p>
     </div>
     <div class="group">
-      <h2>Card server</h2>
+      <h2>Send to the site</h2>
       <p class="note" id="srvState"></p>
-      <form class="row" id="srvForm"><label for="srvKey">Team write key</label><input type="text" id="srvKey" autocomplete="off" spellcheck="false"><button class="btn">Save</button></form>
-      <div class="row"><button class="btn" id="srvAll">Send all saved meetings</button><button class="btn" id="srvForget" hidden>Remove key</button></div>
+      <form class="row" id="srvForm"><label for="srvKey">GitHub token</label><input type="password" id="srvKey" autocomplete="off" spellcheck="false"><button class="btn">Save</button></form>
+      <p class="note">Make one at github.com → Settings → Developer settings → Fine-grained tokens: repository soomsoomsoom/tangibleqr only, Contents read and write. It stays in this browser.</p>
+      <div class="row"><button class="btn" id="srvAll">Send all saved meetings</button><button class="btn" id="srvForget" hidden>Remove token</button></div>
     </div>
   </section>
   <div class="stepnext" id="stepNext"></div>
@@ -672,27 +673,17 @@ async function recordingURL(rec){if(!rec)return null;
   if(typeof rec.data==="string"&&/^data:audio\//.test(rec.data))return rec.data;
   if(!/^[0-9a-f]{16,64}$/.test(String(rec.id||""))||!rec.key||!(window.crypto&&crypto.subtle))return null;
   if(audioURLs.has(rec.id))return audioURLs.get(rec.id);
-  try{let buf;if(rec.srv){const j=await cardServer("audio",{id:rec.id});if(!j||!j.data)return null;buf=b64bytes(j.data)}
-    else{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;buf=new Uint8Array(await r.arrayBuffer())}
+  try{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;const buf=new Uint8Array(await r.arrayBuffer());
     const key=await crypto.subtle.importKey("raw",b64bytes(rec.key),"AES-GCM",false,["decrypt"]);
     const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},key,buf.slice(12));
     const url=URL.createObjectURL(new Blob([pt],{type:rec.mime||"audio/mpeg"}));audioURLs.set(rec.id,url);return url}catch(e){return null}}
-/* ============================== the card server (a Google Sheet, tools/sheets/Code.gs) ==============================
-   The generator sends each meeting here the moment its card is exported, and the scanner and the app read it back.
-   Nothing is sent in the clear. A meeting is sealed in this browser under its card's seats (which grid cells hold an ID): the
-   seats give a lookup id and an AES-GCM key through PBKDF2, so the server only ever stores and returns ciphertext by id, and
-   only someone holding the card can name the id or open what comes back. Recordings go up as encrypted files the same way.
-   Seats are a small space, so this keeps meetings out of casual view; it is not strong secrecy. Writing needs the team's
-   key (kept in the generator's browser, never in the repository). Set CARD_SERVER to the web app URL after deploying. */
-const CARD_SERVER="";
-/* the team write key, built in so no one has to enter it. It is public with the page: anyone could add sealed meetings or
-   replace one whose seats they guess, but nothing can be read with it. To change it, change WRITE_KEY in Code.gs too */
-const CARD_WRITE_KEY="L7CmsfK9_ohX7QkNEVpP";
+/* ============================== sealing a meeting under its card's seats (data/archive.cards.json) ==============================
+   Each meeting is sealed on its own under its card's seats (which grid cells hold an ID): the seats give a lookup id and an
+   AES-GCM key through PBKDF2, so the file holds only ciphertext by id, and only someone holding the card can name the id or
+   open what comes back. The generator adds meetings to it (sendToSite), tools/archive-crypt.js can too, and the scanner and
+   the app open them by a card's seats. Seats are a small space, so this keeps meetings out of casual view; it is not strong
+   secrecy. */
 const u8b64=u=>{let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
-async function cardServer(action,params,body){if(!CARD_SERVER)return null;
-  try{let r;if(body)r=await fetch(CARD_SERVER,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action,...body})});
-    else r=await fetch(CARD_SERVER+"?"+new URLSearchParams({action,...(params||{})}),{cache:"no-store"});
-    if(!r.ok)return null;return await r.json()}catch(e){return null}}
 /* the seats of a meeting, as the scanner reads them: "c,r" of each person's cell, sorted. Same cells as eventScene */
 function eventSeats(inp){const n=(inp.people||[]).length,tv=inp.time||"00:00",dv=inp.date||"";const tp=tv.split(":").map(Number);const hh=tp[0]||0,mm=tp[1]||0;
   const stampK=RING[Math.round(((hh%12)+mm/60)/12*16)%16].join(",");
@@ -706,10 +697,6 @@ async function seatSecret(seats,salt,iter){const base=await crypto.subtle.import
 async function sealJSON(key,v){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(v))));
   const out=new Uint8Array(12+ct.length);out.set(iv);out.set(ct,12);return u8b64(out)}
 async function openJSON(key,blob){const b=b64bytes(blob);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},key,b.slice(12))))}
-let serverInfo=null;const serverInfoP=()=>serverInfo||(serverInfo=cardServer("info").then(j=>j&&j.salt?j:null));
-/* the meetings on the server with these seats (empty when none, or no server) */
-async function serverMeetings(seats){const info=await serverInfoP();if(!info||!(window.crypto&&crypto.subtle))return [];
-  try{const {id,key}=await seatSecret(seats,info.salt,info.iter);const j=await cardServer("item",{id});if(!j||!j.blob)return [];const a=await openJSON(key,j.blob);return Array.isArray(a)?a:[]}catch(e){return []}}
 
 /* ============================== app state ============================== */
 const $=id=>document.getElementById(id);
@@ -954,48 +941,74 @@ $("saveArchive").onclick=async()=>{const entry=entryFromState();
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
   else saveLocal(entry)};
 /* an exported or printed event card must be findable by any phone later: exporting saves the meeting in this browser's
-   archive and sends it to the card server (once per layout) */
+   archive and adds it to the site (once per layout) */
 const entryKey=x=>JSON.stringify([x.type,x.inputs,x.machine&&x.machine.shiftDots,!!x.marks]);
 function autoArchive(){if(state.tab!=="event")return;const e=entryFromState();
   if(!localArchive().some(x=>entryKey(x)===entryKey(e)))saveLocal(e);
-  if(!sentKeys().has(entryKey(e)))sendToServer(e).then(r=>{if(r==="ok")toast("Sent to the card server. Any phone can scan this card now.");else if(r!=="nokey"&&r!=="noserver")toast(r)})}
-/* ---------- sending meetings to the card server (see CARD_SERVER) ---------- */
-const SRV_KEY="tqr-card-key",SENT_KEY="tqr-card-sent";
-const writeKey=()=>lsGet(SRV_KEY)||CARD_WRITE_KEY;
+  if(!sentKeys().has(entryKey(e)))sendToSite(e).then(r=>{if(r==="ok")toast("Added to the site. Phones can scan this card in a minute or two.");else if(r!=="notoken")toast(r)})}
+/* ---------- adding meetings to the site (data/archive.cards.json) with a GitHub token ----------
+   Each computer that generates cards keeps a GitHub token in this browser (fine-grained, this repository only, Contents
+   read and write). Exporting a card commits its meeting, sealed under its seats, and any kept recordings, encrypted, to the
+   site. GitHub Pages republishes in a minute or two; then any phone can scan the card. The commit message says nothing
+   about the meeting. Several computers can send at once: a commit that loses the race is redone on top of the other. */
+const SITE_REPO="soomsoomsoom/tangibleqr",SITE_BRANCH="main",GH_API="https://api.github.com";
+const TOKEN_KEY="tqr-gh-token",SENT_KEY="tqr-card-sent";
+const ghToken=()=>lsGet(TOKEN_KEY)||"";
 function sentKeys(){try{return new Set(JSON.parse(lsGet(SENT_KEY)||"[]"))}catch(e){return new Set()}}
 function markSent(k){const s=sentKeys();s.add(k);lsSet(SENT_KEY,JSON.stringify([...s]))}
 /* a meeting's identity regardless of recordings, so a later send with a recording replaces the earlier one */
 const meetingKey=x=>JSON.stringify([x.inputs.date,x.inputs.time,(x.inputs.people||[]).map(p=>[p.name,p.reg,p.dur]),x.machine&&x.machine.shiftDots,!!x.marks,x.styles]);
-async function sealRecording(rec,wk){let bytes=null,mime=rec.mime||"audio/mpeg";
+async function gh(path,opt={}){const r=await fetch(GH_API+"/repos/"+SITE_REPO+path,{...opt,headers:{"Authorization":"Bearer "+ghToken(),"Accept":"application/vnd.github+json",...(opt.body?{"Content-Type":"application/json"}:{})}});
+  const j=r.status===204?null:await r.json().catch(()=>null);if(!r.ok){const e=new Error((j&&j.message)||("GitHub said "+r.status));e.status=r.status;throw e}return j}
+async function ghText(path,ref){try{const j=await gh("/contents/"+path+"?ref="+ref);const b64=j.content&&j.content.trim()?j.content:(await gh("/git/blobs/"+j.sha)).content;
+    return new TextDecoder().decode(b64bytes(b64.replace(/\s/g,"")))}catch(e){if(e.status===404)return null;throw e}}
+/* a kept recording, encrypted with its own random key: {rec for the entry, path and bytes to commit} */
+async function sealRecording(rec){let bytes=null,mime=rec.mime||"audio/mpeg";
   if(typeof rec.data==="string"){const m=/^data:([^;,]+)?(;base64)?,(.*)$/s.exec(rec.data);if(m){bytes=m[2]?b64bytes(m[3]):new TextEncoder().encode(decodeURIComponent(m[3]));mime=m[1]||mime}}
   else if(rec.id&&!rec.key){let b=null;try{b=await RecDB.get(rec.id)}catch(e){}if(b){bytes=new Uint8Array(await b.arrayBuffer());mime=b.type||mime}}
   if(!bytes)return null;
   const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12)),id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
   const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,bytes));
   const blob=new Uint8Array(12+ct.length);blob.set(iv);blob.set(ct,12);
-  const r=await cardServer("audio",null,{key:wk,id,data:u8b64(blob)});if(!r||!r.ok)throw new Error((r&&r.error)||"no answer");
-  return {id,mime,key:u8b64(raw),srv:1}}
-/* resolves to "ok", "noserver", "nokey", or a message to show */
-async function sendToServer(entry){if(!CARD_SERVER)return "noserver";const wk=writeKey();if(!wk)return "nokey";
-  if(entry.type!=="event"||!(entry.inputs.people||[]).length)return "ok";
-  if(!(window.crypto&&crypto.subtle))return "This page needs https to send cards to the server.";
-  const info=await serverInfoP();if(!info){serverInfo=null;return "Couldn't reach the card server. The meeting is saved in this browser; it will be sent with your next export."}
-  try{const {thumb,id:_id,...e}=JSON.parse(JSON.stringify(entry));
-    for(const p of e.inputs.people){if(!p.rec||p.rec.srv)continue;const r=await sealRecording(p.rec,wk);if(r)p.rec=r;else delete p.rec}
-    const seats=eventSeats(e.inputs),{id,key}=await seatSecret(seats,info.salt,info.iter);
-    let list=[];const got=await cardServer("item",{id});if(got&&got.blob){try{list=await openJSON(key,got.blob)}catch(err){list=[]}}
-    list=list.filter(x=>meetingKey(x)!==meetingKey(e));list.push(e);
-    const r=await cardServer("put",null,{key:wk,id,blob:await sealJSON(key,list)});
-    if(!r||!r.ok)return r&&r.error==="key"?"The team write key isn't right. Check it under Archive → Card server.":"The card server didn't take the meeting. Try exporting again.";
-    markSent(entryKey(entry));return "ok"}
-  catch(err){return "Couldn't send the meeting: "+err.message}}
-function srvRender(){const has=!!writeKey();$("srvState").textContent=!CARD_SERVER?"No card server is set up for this site. Meetings stay in this browser.":has?"Exported meetings go to the card server automatically, so any phone can scan them.":"Enter the team write key once on this computer. Exported meetings then go to the card server, so any phone can scan them.";
-  $("srvForm").hidden=!CARD_SERVER||has;$("srvForget").hidden=!lsGet(SRV_KEY);$("srvAll").hidden=!CARD_SERVER||!has}
-$("srvForm").addEventListener("submit",e=>{e.preventDefault();const v=$("srvKey").value.trim();if(!v)return;lsSet(SRV_KEY,v);$("srvKey").value="";srvRender();toast("Saved on this computer")});
-$("srvForget").onclick=()=>{try{localStorage.removeItem(SRV_KEY)}catch(e){}srvRender()};
-$("srvAll").onclick=async()=>{const list=localArchive().filter(x=>x.type==="event");let ok=0,last="";$("srvAll").disabled=true;
-  for(const x of list){const r=await sendToServer(x);if(r==="ok")ok++;else last=r}
-  $("srvAll").disabled=false;toast(ok+" of "+list.length+" meetings sent"+(last?". "+last:""))};
+  return {rec:{id,mime,key:u8b64(raw)},path:"data/audio/"+id+".bin",bytes:blob}}
+/* with the event code saved in this browser, keep the team's full list (data/archive.enc.json) in step too */
+async function addToCodedArchive(text,entry){const code=savedCode();if(!code||!text)return null;const j=JSON.parse(text);if(!j||j.format!=="tqr-archive-enc/1")return null;
+  try{const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(normCode(code)),"PBKDF2",false,["deriveKey"]);
+    const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b64bytes(j.salt),iterations:j.iter},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+    let list=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64bytes(j.iv)},key,b64bytes(j.ct))));
+    list=list.filter(x=>!(x&&x.type==="event"&&x.inputs&&meetingKey(x)===meetingKey(entry)));list.push(entry);
+    const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(list))));
+    return JSON.stringify({...j,iv:u8b64(iv),ct:u8b64(ct)})+"\n"}catch(e){return null}}
+/* resolves to "ok", "notoken", or a message to show */
+async function sendToSite(entry){if(entry.type!=="event"||!(entry.inputs.people||[]).length)return "ok";if(!ghToken())return "notoken";
+  if(!(window.crypto&&crypto.subtle))return "This page needs https to send cards to the site.";
+  try{const {thumb,id:_id,...e}=JSON.parse(JSON.stringify(entry));const files=[];
+    for(const p of e.inputs.people){if(!p.rec||p.rec.key)continue;const r=await sealRecording(p.rec);if(r){p.rec=r.rec;files.push(r)}else delete p.rec}
+    const blobs=[];for(const f of files){const b=await gh("/git/blobs",{method:"POST",body:JSON.stringify({content:u8b64(f.bytes),encoding:"base64"})});blobs.push({path:f.path,mode:"100644",type:"blob",sha:b.sha})}
+    const seats=eventSeats(e.inputs);
+    for(let attempt=0;attempt<4;attempt++){
+      const head=(await gh("/git/ref/heads/"+SITE_BRANCH)).object.sha,base=(await gh("/git/commits/"+head)).tree.sha;
+      const cur=await ghText("data/archive.cards.json",head);
+      const cards=cur?JSON.parse(cur):{format:"tqr-archive-cards/2",kdf:"PBKDF2-SHA256",iter:200000,salt:u8b64(crypto.getRandomValues(new Uint8Array(16))),items:{}};
+      const {id,key}=await seatSecret(seats,cards.salt,cards.iter);
+      let list=[];if(cards.items[id]){try{list=await openJSON(key,cards.items[id])}catch(err){list=[]}}
+      list=list.filter(x=>meetingKey(x)!==meetingKey(e));list.push(e);
+      const items={...cards.items,[id]:await sealJSON(key,list)},sorted={};for(const k of Object.keys(items).sort())sorted[k]=items[k];
+      const tree=blobs.concat([{path:"data/archive.cards.json",mode:"100644",type:"blob",content:JSON.stringify({...cards,items:sorted})+"\n"}]);
+      const coded=await addToCodedArchive(await ghText("data/archive.enc.json",head),e);if(coded)tree.push({path:"data/archive.enc.json",mode:"100644",type:"blob",content:coded});
+      const t=await gh("/git/trees",{method:"POST",body:JSON.stringify({base_tree:base,tree})});
+      const c=await gh("/git/commits",{method:"POST",body:JSON.stringify({message:"Add a meeting from the generator",tree:t.sha,parents:[head]})});
+      try{await gh("/git/refs/heads/"+SITE_BRANCH,{method:"PATCH",body:JSON.stringify({sha:c.sha,force:false})});markSent(entryKey(entry));return "ok"}
+      catch(err){if(err.status!==422)throw err}/* someone else committed first: redo on top of theirs */}
+    return "The site kept changing while sending. Export again."}
+  catch(err){return err.status===401?"The GitHub token isn't valid. Enter a new one under Archive → Send to the site.":err.status===403||err.status===404?"This GitHub token can't write to "+SITE_REPO+". It needs Contents: read and write on that repository.":"Couldn't send the meeting: "+err.message}}
+function srvRender(){const has=!!ghToken();$("srvState").textContent=has?"Exported meetings are added to the site automatically. Phones can scan them a minute or two later.":"Enter a GitHub token once on this computer. Exported meetings are then added to the site, so any phone can scan them.";
+  $("srvForm").hidden=has;$("srvForget").hidden=!has;$("srvAll").hidden=!has}
+$("srvForm").addEventListener("submit",e=>{e.preventDefault();const v=$("srvKey").value.trim();if(!v)return;lsSet(TOKEN_KEY,v);$("srvKey").value="";srvRender();toast("Saved on this computer")});
+$("srvForget").onclick=()=>{try{localStorage.removeItem(TOKEN_KEY)}catch(e){}srvRender()};
+$("srvAll").onclick=async()=>{const list=localArchive().filter(x=>x.type==="event"&&!sentKeys().has(entryKey(x)));let ok=0,last="";$("srvAll").disabled=true;
+  for(const x of list){const r=await sendToSite(x);if(r==="ok")ok++;else last=r}
+  $("srvAll").disabled=false;toast(list.length?ok+" of "+list.length+" meetings sent"+(last?". "+last:""):"Every saved meeting is already on the site")};
 srvRender();
 function saveLocal(entry){const a=localArchive();a.unshift({...entry,id:"l"+Date.now()});if(!lsSet("mcg-archive",JSON.stringify(a))){toast("Browser storage is full or unavailable");return}if(archiveMode==="local"){archiveItems=a;renderArchive()}toast("Saved in this browser")}
 /* the site's archive (encrypted, opened with the event code): the scanner and app know these, so cards printed from them scan */
