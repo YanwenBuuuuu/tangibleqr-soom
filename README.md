@@ -17,14 +17,27 @@ Live site: https://soomsoomsoom.github.io/tangibleqr/
 ## Making cards that scan
 
 1. Open the generator and make the meeting (or open a sample under **Archive**).
-2. Choose **Save to archive**, then **Archive → Export archive JSON**.
-3. Add the entries to the site's archive so every phone knows them (see below). Without this a phone can see the card
-   but can't match it: what the generator saves stays in that browser.
-4. **Export → Meeting bundle** and check it before printing:
+2. Export the card (PNG, SVG or a meeting bundle). Exporting saves the meeting in this browser and sends it to the
+   **card server**, so any phone can scan the card right away. Each computer that generates cards needs the team write
+   key once (**Archive → Card server**).
+3. **Export → Meeting bundle** and check it before printing:
 
    ```bash
    python3 tools/check_bundle.py meeting_YYYYMMDD_HHMM.zip
    ```
+
+## The card server
+
+A Google Sheet with a small Apps Script web app (`tools/sheets/Code.gs`, set-up steps at the top of that file). Nothing
+reaches it in the clear. The generator seals each meeting under its card's seats (which grid cells hold an ID), and the
+seats give both a lookup id and the key. The sheet only stores ciphertext by id, and only someone holding the card can name
+the id and open what comes back. Recordings go to a Drive folder as encrypted files the same way. There are only tens of
+thousands of seatings, so this keeps meetings out of casual view; it is not strong secrecy. The web app URL goes in
+`CARD_SERVER` in `generator/index.html` (then `node tools/build.js`); the write key is shared with the team privately
+and never goes in the repository.
+
+The scanner and the app need no code: they read a card's seats and ask the server (and `data/archive.cards.json`, below)
+for that one meeting.
 
 ## The site's archive is encrypted
 

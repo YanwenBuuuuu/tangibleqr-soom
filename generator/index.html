@@ -289,6 +289,12 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
       <p class="err" id="siteCodeErr" aria-live="polite"></p>
       <p class="note">Each entry stores its inputs and both styles, so opening it regenerates the exact pattern.</p>
     </div>
+    <div class="group">
+      <h2>Card server</h2>
+      <p class="note" id="srvState"></p>
+      <form class="row" id="srvForm"><label for="srvKey">Team write key</label><input type="text" id="srvKey" autocomplete="off" spellcheck="false"><button class="btn">Save</button></form>
+      <div class="row"><button class="btn" id="srvAll">Send all saved meetings</button><button class="btn" id="srvForget" hidden>Remove key</button></div>
+    </div>
   </section>
   <div class="stepnext" id="stepNext"></div>
 </aside>
@@ -666,10 +672,42 @@ async function recordingURL(rec){if(!rec)return null;
   if(typeof rec.data==="string"&&/^data:audio\//.test(rec.data))return rec.data;
   if(!/^[0-9a-f]{16,64}$/.test(String(rec.id||""))||!rec.key||!(window.crypto&&crypto.subtle))return null;
   if(audioURLs.has(rec.id))return audioURLs.get(rec.id);
-  try{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;const buf=new Uint8Array(await r.arrayBuffer());
+  try{let buf;if(rec.srv){const j=await cardServer("audio",{id:rec.id});if(!j||!j.data)return null;buf=b64bytes(j.data)}
+    else{const r=await fetch(AUDIO_DIR+rec.id+".bin");if(!r.ok)return null;buf=new Uint8Array(await r.arrayBuffer())}
     const key=await crypto.subtle.importKey("raw",b64bytes(rec.key),"AES-GCM",false,["decrypt"]);
     const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},key,buf.slice(12));
     const url=URL.createObjectURL(new Blob([pt],{type:rec.mime||"audio/mpeg"}));audioURLs.set(rec.id,url);return url}catch(e){return null}}
+/* ============================== the card server (a Google Sheet, tools/sheets/Code.gs) ==============================
+   The generator sends each meeting here the moment its card is exported, and the scanner and the app read it back.
+   Nothing is sent in the clear. A meeting is sealed in this browser under its card's seats (which grid cells hold an ID): the
+   seats give a lookup id and an AES-GCM key through PBKDF2, so the server only ever stores and returns ciphertext by id, and
+   only someone holding the card can name the id or open what comes back. Recordings go up as encrypted files the same way.
+   Seats are a small space, so this keeps meetings out of casual view; it is not strong secrecy. Writing needs the team's
+   key (kept in the generator's browser, never in the repository). Set CARD_SERVER to the web app URL after deploying. */
+const CARD_SERVER="";
+const u8b64=u=>{let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+async function cardServer(action,params,body){if(!CARD_SERVER)return null;
+  try{let r;if(body)r=await fetch(CARD_SERVER,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action,...body})});
+    else r=await fetch(CARD_SERVER+"?"+new URLSearchParams({action,...(params||{})}),{cache:"no-store"});
+    if(!r.ok)return null;return await r.json()}catch(e){return null}}
+/* the seats of a meeting, as the scanner reads them: "c,r" of each person's cell, sorted. Same cells as eventScene */
+function eventSeats(inp){const n=(inp.people||[]).length,tv=inp.time||"00:00",dv=inp.date||"";const tp=tv.split(":").map(Number);const hh=tp[0]||0,mm=tp[1]||0;
+  const stampK=RING[Math.round(((hh%12)+mm/60)/12*16)%16].join(",");
+  const R=rng(hs(dv+"|"+tv));const cand=[];for(let r=0;r<5;r++)for(let c=0;c<5;c++)if(c+","+r!==stampK)cand.push([c,r]);
+  for(let i=cand.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[cand[i],cand[j]]=[cand[j],cand[i]]}
+  const cells=[];for(const gap of [2,1]){for(const p of cand){if(cells.length>=n)break;if(cells.some(s=>s[0]===p[0]&&s[1]===p[1]))continue;if(cells.every(s=>cheb(s,p)>=gap))cells.push(p)}if(cells.length>=n)break}
+  return cells.map(p=>p.join(",")).sort().join(" ")}
+async function seatSecret(seats,salt,iter){const base=await crypto.subtle.importKey("raw",new TextEncoder().encode("tqr-card|seats|"+seats),"PBKDF2",false,["deriveBits"]);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:b64bytes(salt),iterations:iter},base,512));
+  return {id:[...bits.slice(32,48)].map(b=>b.toString(16).padStart(2,"0")).join(""),key:await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-GCM",false,["encrypt","decrypt"])}}
+async function sealJSON(key,v){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(v))));
+  const out=new Uint8Array(12+ct.length);out.set(iv);out.set(ct,12);return u8b64(out)}
+async function openJSON(key,blob){const b=b64bytes(blob);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},key,b.slice(12))))}
+let serverInfo=null;const serverInfoP=()=>serverInfo||(serverInfo=cardServer("info").then(j=>j&&j.salt?j:null));
+/* the meetings on the server with these seats (empty when none, or no server) */
+async function serverMeetings(seats){const info=await serverInfoP();if(!info||!(window.crypto&&crypto.subtle))return [];
+  try{const {id,key}=await seatSecret(seats,info.salt,info.iter);const j=await cardServer("item",{id});if(!j||!j.blob)return [];const a=await openJSON(key,j.blob);return Array.isArray(a)?a:[]}catch(e){return []}}
+
 /* ============================== app state ============================== */
 const $=id=>document.getElementById(id);
 MARKS_ON=lsGet("mcg-marks")!=="0";
@@ -912,9 +950,50 @@ $("saveArchive").onclick=async()=>{const entry=entryFromState();
   if(DB&&archiveMode==="shared"){try{await DB.collection("archive").add(entry);toast("Saved to the shared archive")}
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
   else saveLocal(entry)};
-/* an exported or printed event card must be findable by the scanner later, so exporting also saves the meeting in this browser's archive (once per layout) */
-function autoArchive(){if(state.tab!=="event")return;const e=entryFromState();const key=x=>JSON.stringify([x.type,x.inputs,x.machine&&x.machine.shiftDots,!!x.marks]);
-  if(localArchive().some(x=>key(x)===key(e)))return;saveLocal(e)}
+/* an exported or printed event card must be findable by any phone later: exporting saves the meeting in this browser's
+   archive and sends it to the card server (once per layout) */
+const entryKey=x=>JSON.stringify([x.type,x.inputs,x.machine&&x.machine.shiftDots,!!x.marks]);
+function autoArchive(){if(state.tab!=="event")return;const e=entryFromState();
+  if(!localArchive().some(x=>entryKey(x)===entryKey(e)))saveLocal(e);
+  if(!sentKeys().has(entryKey(e)))sendToServer(e).then(r=>{if(r==="ok")toast("Sent to the card server. Any phone can scan this card now.");else if(r!=="nokey"&&r!=="noserver")toast(r)})}
+/* ---------- sending meetings to the card server (see CARD_SERVER) ---------- */
+const SRV_KEY="tqr-card-key",SENT_KEY="tqr-card-sent";
+const writeKey=()=>lsGet(SRV_KEY)||"";
+function sentKeys(){try{return new Set(JSON.parse(lsGet(SENT_KEY)||"[]"))}catch(e){return new Set()}}
+function markSent(k){const s=sentKeys();s.add(k);lsSet(SENT_KEY,JSON.stringify([...s]))}
+/* a meeting's identity regardless of recordings, so a later send with a recording replaces the earlier one */
+const meetingKey=x=>JSON.stringify([x.inputs.date,x.inputs.time,(x.inputs.people||[]).map(p=>[p.name,p.reg,p.dur]),x.machine&&x.machine.shiftDots,!!x.marks,x.styles]);
+async function sealRecording(rec,wk){let bytes=null,mime=rec.mime||"audio/mpeg";
+  if(typeof rec.data==="string"){const m=/^data:([^;,]+)?(;base64)?,(.*)$/s.exec(rec.data);if(m){bytes=m[2]?b64bytes(m[3]):new TextEncoder().encode(decodeURIComponent(m[3]));mime=m[1]||mime}}
+  else if(rec.id&&!rec.key){let b=null;try{b=await RecDB.get(rec.id)}catch(e){}if(b){bytes=new Uint8Array(await b.arrayBuffer());mime=b.type||mime}}
+  if(!bytes)return null;
+  const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12)),id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,bytes));
+  const blob=new Uint8Array(12+ct.length);blob.set(iv);blob.set(ct,12);
+  const r=await cardServer("audio",null,{key:wk,id,data:u8b64(blob)});if(!r||!r.ok)throw new Error((r&&r.error)||"no answer");
+  return {id,mime,key:u8b64(raw),srv:1}}
+/* resolves to "ok", "noserver", "nokey", or a message to show */
+async function sendToServer(entry){if(!CARD_SERVER)return "noserver";const wk=writeKey();if(!wk)return "nokey";
+  if(entry.type!=="event"||!(entry.inputs.people||[]).length)return "ok";
+  if(!(window.crypto&&crypto.subtle))return "This page needs https to send cards to the server.";
+  const info=await serverInfoP();if(!info){serverInfo=null;return "Couldn't reach the card server. The meeting is saved in this browser; it will be sent with your next export."}
+  try{const {thumb,id:_id,...e}=JSON.parse(JSON.stringify(entry));
+    for(const p of e.inputs.people){if(!p.rec||p.rec.srv)continue;const r=await sealRecording(p.rec,wk);if(r)p.rec=r;else delete p.rec}
+    const seats=eventSeats(e.inputs),{id,key}=await seatSecret(seats,info.salt,info.iter);
+    let list=[];const got=await cardServer("item",{id});if(got&&got.blob){try{list=await openJSON(key,got.blob)}catch(err){list=[]}}
+    list=list.filter(x=>meetingKey(x)!==meetingKey(e));list.push(e);
+    const r=await cardServer("put",null,{key:wk,id,blob:await sealJSON(key,list)});
+    if(!r||!r.ok)return r&&r.error==="key"?"The team write key isn't right. Check it under Archive → Card server.":"The card server didn't take the meeting. Try exporting again.";
+    markSent(entryKey(entry));return "ok"}
+  catch(err){return "Couldn't send the meeting: "+err.message}}
+function srvRender(){const has=!!writeKey();$("srvState").textContent=!CARD_SERVER?"No card server is set up for this site. Meetings stay in this browser.":has?"Exported meetings go to the card server, so any phone can scan them.":"Enter the team write key once on this computer. Exported meetings then go to the card server, so any phone can scan them.";
+  $("srvForm").hidden=!CARD_SERVER||has;$("srvForget").hidden=!has;$("srvAll").hidden=!CARD_SERVER||!has}
+$("srvForm").addEventListener("submit",e=>{e.preventDefault();const v=$("srvKey").value.trim();if(!v)return;lsSet(SRV_KEY,v);$("srvKey").value="";srvRender();toast("Saved on this computer")});
+$("srvForget").onclick=()=>{try{localStorage.removeItem(SRV_KEY)}catch(e){}srvRender()};
+$("srvAll").onclick=async()=>{const list=localArchive().filter(x=>x.type==="event");let ok=0,last="";$("srvAll").disabled=true;
+  for(const x of list){const r=await sendToServer(x);if(r==="ok")ok++;else last=r}
+  $("srvAll").disabled=false;toast(ok+" of "+list.length+" meetings sent"+(last?". "+last:""))};
+srvRender();
 function saveLocal(entry){const a=localArchive();a.unshift({...entry,id:"l"+Date.now()});if(!lsSet("mcg-archive",JSON.stringify(a))){toast("Browser storage is full or unavailable");return}if(archiveMode==="local"){archiveItems=a;renderArchive()}toast("Saved in this browser")}
 /* the site's archive (encrypted, opened with the event code): the scanner and app know these, so cards printed from them scan */
 let SAMPLES=[];
