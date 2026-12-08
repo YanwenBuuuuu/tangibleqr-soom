@@ -27,10 +27,10 @@ async function sealRecordings(list){fs.mkdirSync(AUD,{recursive:true});let n=0;c
     const id=Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex"),raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
     const key=await subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);const ct=new Uint8Array(await subtle.encrypt({name:"AES-GCM",iv},key,bytes));
     fs.writeFileSync(path.join(AUD,id+".bin"),Buffer.concat([Buffer.from(iv),Buffer.from(ct)]));p.rec={id,mime:r.mime||m[1]||"audio/mpeg",key:b64(raw)};done.set(r.data,p.rec);n++}
-  /* recordings no entry points to any more */
-  const used=new Set(peopleOf(list).map(p=>p.rec&&p.rec.id).filter(Boolean));let gone=0;
-  for(const f of fs.readdirSync(AUD))if(f.endsWith(".bin")&&!used.has(f.slice(0,-4))){fs.unlinkSync(path.join(AUD,f));gone++}
-  return {n,gone,total:used.size}}
+  /* recordings are never deleted here: the generator adds some that this list may not hold. To remove one, delete
+     data/audio/<rec.id>.bin by hand */
+  const used=new Set(peopleOf(list).map(p=>p.rec&&p.rec.id).filter(Boolean));
+  return {n,gone:0,total:used.size}}
 /* data/archive.cards.json: the same meetings, each sealed on its own under its card's seats (which grid cells hold an ID), so
    the scanner and the app need no code. Holding a meeting's card opens that meeting and nothing else; the file can't be listed.
    Meetings that happen to share seats are sealed together, and the scanner tells them apart by their patterns. Each lookup
@@ -51,13 +51,22 @@ const cardMaterial=e=>"tqr-card|seats|"+seatsOf(e.inputs);
 async function cardSecret(material,salt,iter){const base=await subtle.importKey("raw",new TextEncoder().encode(material),"PBKDF2",false,["deriveBits"]);
   const bits=new Uint8Array(await subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:iter},base,512));
   return {id:Buffer.from(bits.slice(32,48)).toString("hex"),key:await subtle.importKey("raw",bits.slice(0,32),"AES-GCM",false,["encrypt","decrypt"])}}
-async function sealByCard(list){const groups=new Map();
+const meetingKey=x=>JSON.stringify([x.inputs.date,x.inputs.time,(x.inputs.people||[]).map(p=>[p.name,p.reg,p.dur]),x.machine&&x.machine.shiftDots,!!x.marks,x.styles]);
+async function openItem(key,blob){const b=unb64(blob);return JSON.parse(Buffer.from(await subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},key,b.slice(12))).toString("utf8"))}
+/* adds to the existing file: the generator also adds meetings to it (sendToSite), so keep its salt and every item, and merge
+   each seating's meetings with what is already there */
+async function sealByCard(list){const file=path.join(DATA,"archive.cards.json");let old=null;try{old=JSON.parse(fs.readFileSync(file,"utf8"))}catch(e){}
+  if(old&&old.format!=="tqr-archive-cards/2")old=null;
+  const salt=old?unb64(old.salt):crypto.getRandomValues(new Uint8Array(16)),iter=old?old.iter:CARD_ITER,items={...(old?old.items:{})};
+  const groups=new Map();
   for(const e of list){if(!e||e.type!=="event"||!e.inputs||!(e.inputs.people||[]).length)continue;const m=cardMaterial(e);if(!groups.has(m))groups.set(m,[]);const {thumb,...rest}=e;groups.get(m).push(rest)}
-  const salt=crypto.getRandomValues(new Uint8Array(16)),items={};
-  for(const [m,entries] of groups){const {id,key}=await cardSecret(m,salt,CARD_ITER),iv=crypto.getRandomValues(new Uint8Array(12));
-    const ct=await subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(entries)));items[id]=b64(Buffer.concat([Buffer.from(iv),Buffer.from(new Uint8Array(ct))]))}
+  for(const [m,entries] of groups){const {id,key}=await cardSecret(m,salt,iter);
+    let merged=[];if(items[id]){try{merged=await openItem(key,items[id])}catch(e){merged=[]}}
+    for(const e of entries){merged=merged.filter(x=>meetingKey(x)!==meetingKey(e));merged.push(e)}
+    const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(merged)));
+    items[id]=b64(Buffer.concat([Buffer.from(iv),Buffer.from(new Uint8Array(ct))]))}
   const sorted={};for(const id of Object.keys(items).sort())sorted[id]=items[id];/* no order to give away which is which */
-  fs.writeFileSync(path.join(DATA,"archive.cards.json"),JSON.stringify({format:"tqr-archive-cards/2",kdf:"PBKDF2-SHA256",iter:CARD_ITER,salt:b64(salt),items:sorted})+"\n");
+  fs.writeFileSync(file,JSON.stringify({format:"tqr-archive-cards/2",kdf:"PBKDF2-SHA256",iter,salt:b64(salt),items:sorted})+"\n");
   return groups.size}
 (async()=>{const [mode,...args]=process.argv.slice(2),code=process.env.TQR_EVENT_CODE;
   if(mode==="attach"){const [file,when,reg,audio]=args;if(!file||!when||!reg||!audio){console.error('Usage: node tools/archive-crypt.js attach archive.json "YYYY-MM-DD HH:MM" <reg> <recording>');process.exit(2)}

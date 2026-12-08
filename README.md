@@ -17,14 +17,26 @@ Live site: https://soomsoomsoom.github.io/tangibleqr/
 ## Making cards that scan
 
 1. Open the generator and make the meeting (or open a sample under **Archive**).
-2. Choose **Save to archive**, then **Archive → Export archive JSON**.
-3. Add the entries to the site's archive so every phone knows them (see below). Without this a phone can see the card
-   but can't match it: what the generator saves stays in that browser.
-4. **Export → Meeting bundle** and check it before printing:
+2. Export the card (PNG, SVG or a meeting bundle). Exporting saves the meeting in this browser and adds it to the site,
+   so any phone can scan the card a minute or two later, once GitHub Pages republishes. Each computer that generates
+   cards needs a GitHub token once (**Archive → Send to the site**): a fine-grained token for this repository only, with
+   Contents read and write. It stays in that browser.
+3. **Export → Meeting bundle** and check it before printing:
 
    ```bash
    python3 tools/check_bundle.py meeting_YYYYMMDD_HHMM.zip
    ```
+
+## Cards open their own meeting
+
+`data/archive.cards.json` holds each meeting sealed on its own under its card's seats (which grid cells hold an ID). The
+seats give both a lookup id and the key, so the file is only ciphertext by id, and only someone holding the card can name
+the id and open what comes back. Recordings sit beside it in `data/audio/`, each encrypted with its own key. The
+scanner and the app need no code: they read a card's seats and open that one meeting. There are only tens of thousands
+of seatings, so this keeps meetings out of casual view; it is not strong secrecy.
+
+The generator commits to this file when a card is exported (the commit message says nothing about the meeting).
+`tools/archive-crypt.js encrypt` adds to it as well, keeping what the generator added.
 
 ## The site's archive is encrypted
 
@@ -49,12 +61,13 @@ inside the encrypted archive, so it can't be played without the event code, and 
 is in the stack.
 
 - In the generator, **Upload audio** shapes the person's voice from the recording and keeps it for playback;
-  **Playback only** keeps a recording without changing the pattern (for cards already printed). Recordings stay in that
-  browser until **Archive → Export archive JSON**, which includes them.
+  **Playback only** keeps a recording without changing the pattern (for cards already printed). With a GitHub token set, exporting
+  the card sends its recordings to the site, encrypted. **Archive → Export archive JSON** includes them too.
 - For a meeting already in the site's archive: `node tools/archive-crypt.js attach archive.json "2026-11-08 12:12" 125 voice.m4a`
   then encrypt again.
 
-Ask for consent before recording anyone, and remove a recording (delete it from `archive.json`, encrypt again) when asked.
+Ask for consent before recording anyone, and remove a recording when asked: delete it from `archive.json`, encrypt
+again, and delete its file `data/audio/<rec.id>.bin`.
 
 It currently holds the generator's default meeting (2026-11-08 12:12, five people) with and without corner marks,
 three more sample meetings and five personal cards, each meeting twice: as printed with 1.5 mm holes (profile
