@@ -1033,20 +1033,30 @@ function personalResult(top,ps){
   let cands=[...regs.entries()].map(([reg,s])=>({reg,s,names:ROSTER.has(reg)?[...ROSTER.get(reg)]:[]}));
   const known=cands.filter(c=>c.names.length);if(known.length)cands=known;
   return {status:"personal",cands,score:top.s}}
+/* a GT × GT bright/dark patch around (x,y), or null when the spot is mostly dark or mostly bright */
+function patchAt(at,x,y,S){const patch=new Uint8Array(GT*GT);let bright=0,inside=0;
+  for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;const v=at(x+a*S,y+b*S)>0.5?1:0;patch[j*GT+i]=v;if(a*a+b*b<1){inside++;bright+=v}}
+  const share=bright/inside;return share<0.08||share>0.75?null:patch}
+function bestGlyph(patch,list){let best=null;for(const t of list){let I=0,U=0;for(let q=0;q<patch.length;q++){const A=patch[q],B=t.mask[q];if(A&&B)I++;if(A||B)U++}const iou=U?I/U:0;if(!best||iou>best.iou)best={reg:t.reg,iou}}return best}
 /* Cards that are not in the archive: find visible white IDs on the 5x5 grid and read their registration numbers */
 function readLooseEvent(fr,F){
   const st=ST.event,g=5,sp0=(1-2*st.gridMargin)/(g-1),sp=F.kind==="marks"?sp0*markFit(st,g,st.cardAspect,sp0):sp0,H=st.cardAspect,oy=(H-(g-1)*sp)/2,R=st.nodeRadius*sp,S=R*st.slotScale*st.idRatio;
-  const byK=[];
+  const byK=[],first=ROSTER.size?GLYPHS.filter(t=>ROSTER.has(t.reg)):GLYPHS;
+  const sizes=first===GLYPHS?[1,1.4]:[1,1.2,1.4,1.6,1.8],offs=first===GLYPHS?[-0.1,0,0.1]:[-0.2,-0.1,0,0.1,0.2];
   for(const k of turnsOf(F)){const norm=normalizeCard(rectify(fr.g,fr.w,fr.h,turned(F,k),HI_W,H));const at=(x,y)=>{const i=Math.round(x*HI_W-0.5),j=Math.round(y*HI_W-0.5);return i<0||j<0||i>=norm.W||j>=norm.Hp?1:norm.n[j*norm.W+i]};
     const found=[];
     for(let r=0;r<g;r++)for(let c=0;c<g;c++){const cx=(1-(g-1)*sp)/2+c*sp,cy=oy+r*sp;
-      let ring=0,rn=0;for(let a=0;a<24;a++){const t=a/24*Math.PI*2;for(const rr of [1.25,1.45]){ring+=at(cx+Math.cos(t)*S*rr,cy+Math.sin(t)*S*rr);rn++}}ring/=rn;if(ring>0.3)continue;
-      const patch=new Uint8Array(GT*GT);let bright=0,inside=0;
-      for(let j=0;j<GT;j++)for(let i=0;i<GT;i++){const a=((i+0.5)/GT*2-1)*GSPAN,b=((j+0.5)/GT*2-1)*GSPAN;const v=at(cx+a*S,cy+b*S)>0.5?1:0;patch[j*GT+i]=v;if(a*a+b*b<1){inside++;bright+=v}}
-      const share=bright/inside;if(share<0.08||share>0.75)continue;
-      let best=null;for(const t of GLYPHS){let I=0,U=0;for(let q=0;q<patch.length;q++){const A=patch[q],B=t.mask[q];if(A&&B)I++;if(A||B)U++}const iou=U?I/U:0;if(!best||iou>best.iou)best={reg:t.reg,iou}}
-      if(best&&best.iou>0.45)found.push({c,r,...best})}
-    byK.push({k,found})}
+      let ring=0,rn=0;for(let a=0;a<24;a++){const t=a/24*Math.PI*2;for(const rr of [1.25,1.45]){ring+=at(cx+Math.cos(t)*S*rr,cy+Math.sin(t)*S*rr);rn++}}ring/=rn;if(ring>0.4)continue;
+      /* printed cards drift from the grid (paper curl, the machine's glyph sizing), so try a few sizes and small shifts.
+         With an archive, match its people first; then let any glyph win only if it is clearly better */
+      let best=null;
+      for(const sc of sizes)for(const dy of offs)for(const dx of offs){const p=patchAt(at,cx+dx*sp,cy+dy*sp,S*sc);if(!p)continue;
+        const m=bestGlyph(p,first);if(m&&(!best||m.iou>best.iou))best={...m,p}}
+      if(best&&first!==GLYPHS){const m=bestGlyph(best.p,GLYPHS);if(m&&m.iou>best.iou+0.05)best={...m,p:best.p}}
+      if(best&&best.iou>0.45)found.push({c,r,reg:best.reg,iou:best.iou})}
+    /* one person appears once: keep the best cell for each number */
+    const byReg=new Map();for(const f of found)if(!byReg.has(f.reg)||byReg.get(f.reg).iou<f.iou)byReg.set(f.reg,f);
+    byK.push({k,found:[...byReg.values()]})}
   const maxN=Math.max(...byK.map(b=>b.found.length));if(maxN===0)return null;
   let opts=byK.filter(b=>b.found.length===maxN);
   const inRoster=opts.filter(b=>b.found.every(f=>ROSTER.has(f.reg)));if(inRoster.length)opts=inRoster;
