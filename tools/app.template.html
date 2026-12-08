@@ -613,7 +613,7 @@ scan:()=>{const D=data();if(!D.events.length)return`<section><h1 class="d1">Scan
  <div class="scanbox live" id="sc-box"><video id="sc-video" playsinline muted hidden></video><img id="sc-photo" alt="The photo being read" hidden>
  <svg class="corners" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M10 30 C9 18 14 11 28 10"/><path d="M72 10 C86 11 91 18 90 30"/><path d="M90 70 C91 82 86 89 72 90"/><path d="M28 90 C14 89 9 82 10 70"/></g></svg>
  <div class="breath" id="sc-idle">${gsvg(brandSeed,INK)}</div></div>
- <p class="fine scmsg" id="sc-msg" role="status" aria-live="polite">${esc(SC.msg||'Lay the card on a dark surface. To see who is here, stack everyone’s cards on it.')}</p>
+ <p class="fine scmsg" id="sc-msg" role="status" aria-live="polite">${esc(SC.msg||'Lay the card on a dark surface. To see who is present, stack everyone’s cards on it.')}</p>
  <div class="scanacts">${live?`<button class="btn pri" data-act="cam" id="sc-cam">${SC.stream?'Stop camera':'Start camera'}</button>`:''}<label class="btn${live?'':' pri'}" for="sc-file">Photo</label><input class="vh" type="file" id="sc-file" accept="image/*" capture="environment"><button class="btn sm" data-act="torch" id="sc-torch" hidden aria-pressed="false">Light</button></div>
  <p class="fine" id="sc-arch">${esc(SC.info)}</p>
  <h2 class="lab">No card? <span class="badgetag">sample</span></h2>
@@ -788,20 +788,20 @@ function scResult(r){SC.last=r;
   return peopleSheet('Whose card is this?','This pattern fits more than one person. Pick the one you met.',list,false)}
  if(r.status==='loose'){const f=r.readings[0]||[];return peopleSheet('A card not in the archive','These ID numbers are printed on it. Pick the people to keep.',f.map(x=>({reg:x.reg,name:nameOf(x.reg,x.names[0]),note:'Registration No. '+x.reg,here:true})),true)}
  const e=r.entry,inp=e.inputs,when=[inp.date,inp.time].filter(Boolean).join(' · ');
- const list=r.people.map(p=>({reg:p.reg,name:nameOf(p.reg,p.name),here:p.present,note:p.present===true?'Here now':p.present===false?'Not in this stack':''}));
+ const list=r.people.map(p=>({reg:p.reg,name:nameOf(p.reg,p.name),here:p.present,note:p.present===true?'Present':p.present===false?'Not present':''}));
  list.sort((a,b)=>(b.here===true)-(a.here===true));
  /* voices: only the people in this stack can be heard; everyone's, only when everyone is here */
  const here=r.brightBg?[]:r.people.filter(p=>p.present===true),voices=here.filter(p=>p.rec||(p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio))),all=here.length===r.people.length;
- const vh=voices.length?`<h3 class="lab" style="margin-top:20px">${all?'Everyone is here. All voices are unlocked':'Voices of the people here'}</h3><div class="voices">${voices.map(p=>`<div class="vrow"><span>${esc(nameOf(p.reg,p.name))}</span><audio controls preload="none" data-v="${p.i}"></audio></div>`).join('')}</div>${voices.length>1?`<button class="btn" data-act="playvoices" style="margin-top:10px">${all?'Play the whole meeting':'Play everyone here'}</button>`:''}`
+ const vh=voices.length?`<h3 class="lab" style="margin-top:20px">${all?'Everyone is present. All voices are unlocked':'Voices of the people present'}</h3><div class="voices">${voices.map(p=>`<div class="vrow"><span>${esc(nameOf(p.reg,p.name))}</span><audio controls preload="none" data-v="${p.i}"></audio></div>`).join('')}</div>${voices.length>1?`<button class="btn" data-act="playvoices" style="margin-top:10px">${all?'Play the whole meeting':'Play everyone here'}</button>`:''}`
    :here.length?`<p class="fine" style="margin-top:16px">${r.people.some(p=>p.rec||p.audio)?'The people here have no recordings linked yet.':'No recordings are linked to this meeting yet.'}</p>`:'';
- peopleSheet(e.title||'Event card',`${when?when+' · ':''}${list.length} ${list.length===1?'person':'people'} on this card.${r.brightBg?' To see who is here, put the cards on a dark surface.':''}${r.ambiguous?' It also looks like '+r.ambiguous.title+'.':''}`,list,true,vh);
+ peopleSheet(e.title||'Event card',`${when?when+' · ':''}${list.length} ${list.length===1?'person was':'people were'} in this event.${r.brightBg?' To see who is present, put the cards on a dark surface.':''}${r.ambiguous?' It also looks like '+r.ambiguous.title+'.':''}`,list,true,vh);
  SC.voicesReady=[...document.querySelectorAll('#sheet audio[data-v], .sc audio[data-v]')].map(async a=>{const p=r.people[+a.dataset.v];const url=p.audio&&/^(https?:|blob:|data:audio\/)/.test(p.audio)?p.audio:ENG&&await ENG.recordingURL(p.rec);
    if(url)a.src=url;else a.replaceWith(Object.assign(document.createElement('p'),{className:'fine',textContent:'This recording couldn’t be opened.'}))})}
 function peopleSheet(title,text,list,many,extra){SC.pick=list;
  openSheet(`<div class="top"><h2 class="d3">${esc(title)}</h2><button class="ib" data-act="close" aria-label="Close">${IC.close}</button></div>
  <p class="fine" style="margin-top:0">${esc(text)}</p>
  <div class="sgl">${list.map((p,i)=>`<button data-act="keepone" data-i="${i}"><b>${esc(p.name||'Card No. '+p.reg)}</b><span>${esc(p.note||'')}</span><em>No. ${esc(p.reg)}</em></button>`).join('')}</div>
- ${many&&list.filter(p=>p.here===true).length>1?`<button class="btn pri" data-act="keephere" style="margin-top:18px">Keep everyone who is here</button>`:''}${extra||''}`,title)}
+ ${many&&list.filter(p=>p.here===true).length>1?`<button class="btn pri" data-act="keephere" style="margin-top:18px">Keep everyone present</button>`:''}${extra||''}`,title)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){SC.resume=!!SC.stream;camStop()}else if(SC.resume&&UI.screen==='scan'){SC.resume=false;camStart()}});
 
 /* ================= sheets and toasts ================= */
