@@ -872,12 +872,12 @@ function fileStem(){if(state.tab==="personal")return "personal_reg"+state.person
   const e=state.event;const d=(e.date||"").replace(/-/g,""),t=(e.time||"").replace(":","");let v="full";
   if(state.view==="stack")v="stack";else if(state.view.startsWith("card")){const i=+state.view.slice(4);v="seat"+(i+1)+"_reg"+((e.people[i]||{}).reg||0)}
   return "event_"+d+"_"+t+"_n"+e.people.length+"_"+v}
-$("savePng").onclick=async()=>{const comp=currentComp(),W=+$("pngSize").value;const view=viewSets();
+$("savePng").onclick=async()=>{autoArchive();const comp=currentComp(),W=+$("pngSize").value;const view=viewSets();
   setBusy(true);try{const img=await rasterAsync(comp,W,{mode:"export",view,colorBy:false},p=>$("progress").textContent="Rendering "+Math.round(p*100)+"%");
     const c=document.createElement("canvas");c.width=img.width;c.height=img.height;c.getContext("2d").putImageData(img,0,0);
     const blob=await new Promise(r=>c.toBlob(r,"image/png"));await offerFile(fileStem()+".png",blob,"png")}
   finally{setBusy(false)}};
-$("saveSvg").onclick=async()=>{setBusy(true);$("progress").textContent="Tracing outlines";await new Promise(r=>setTimeout(r,20));
+$("saveSvg").onclick=async()=>{autoArchive();setBusy(true);$("progress").textContent="Tracing outlines";await new Promise(r=>setTimeout(r,20));
   try{const svg=buildSVG(currentComp(),viewSets(),(FAB.on&&state.tab==="event")?printW():85);await offerFile(fileStem()+".svg",svg,"text")}finally{setBusy(false)}};
 function setBusy(b){["savePng","saveSvg","saveArchive"].forEach(id=>$(id).disabled=b);if(!b)$("progress").textContent=""}
 async function offerFile(name,data,kind){
@@ -912,6 +912,9 @@ $("saveArchive").onclick=async()=>{const entry=entryFromState();
   if(DB&&archiveMode==="shared"){try{await DB.collection("archive").add(entry);toast("Saved to the shared archive")}
     catch(e){const c=e&&e.code;if(c==="invalid_argument"){dbCanWrite=false;toast("You can view the shared archive but not add to it");saveLocal(entry)}else if(c==="quota_exceeded")toast("The shared archive is full. Delete some entries first.");else toast("Couldn't save right now. Try again.")}}
   else saveLocal(entry)};
+/* an exported or printed event card must be findable by the scanner later, so exporting also saves the meeting in this browser's archive (once per layout) */
+function autoArchive(){if(state.tab!=="event")return;const e=entryFromState();const key=x=>JSON.stringify([x.type,x.inputs,x.machine&&x.machine.shiftDots,!!x.marks]);
+  if(localArchive().some(x=>key(x)===key(e)))return;saveLocal(e)}
 function saveLocal(entry){const a=localArchive();a.unshift({...entry,id:"l"+Date.now()});if(!lsSet("mcg-archive",JSON.stringify(a))){toast("Browser storage is full or unavailable");return}if(archiveMode==="local"){archiveItems=a;renderArchive()}toast("Saved in this browser")}
 /* the site's archive (encrypted, opened with the event code): the scanner and app know these, so cards printed from them scan */
 let SAMPLES=[];
@@ -1256,7 +1259,7 @@ function meetingJSON(cards){const e=state.event;
     styles:{event:{...ST.event},personal:{...ST.personal},glyph:{...FAB}},machine:{...MC}}}
 const canvasBlob=c=>new Promise(r=>c.toBlob(r,"image/png"));
 function exportBusy(b,msg){["bxZip","bxPng","bxHoles"].forEach(id=>{const el=$(id);if(el)el.disabled=b});$("bxNote").textContent=msg||""}
-$("bxZip").onclick=async()=>{const n=state.event.people.length;exportBusy(true,"Rendering "+n+" cards…");
+$("bxZip").onclick=async()=>{autoArchive();const n=state.event.people.length;exportBusy(true,"Rendering "+n+" cards…");
   try{await new Promise(r=>setTimeout(r,20));const cards=[];for(let i=0;i<n;i++){cards.push(cardBuild(i));exportBusy(true,"Rendered "+(i+1)+" of "+n)}
     const id=meetingId();const files=[["meeting.json",JSON.stringify(meetingJSON(cards),null,1)]];
     for(let i=0;i<n;i++){files.push([cards[i].stem+".png",await canvasBlob(cards[i].canvas)]);files.push([cards[i].stem+".holes.json",JSON.stringify(cardJSON(i,cards[i]),null,1)])}
@@ -1266,7 +1269,7 @@ $("bxZip").onclick=async()=>{const n=state.event.people.length;exportBusy(true,"
     const tight=cards.filter(b=>b.tearRoom<MC.tearClear).length;
     exportBusy(false,n+" cards, "+cards.reduce((a,b)=>a+b.holes.length,0)+" holes."+(tight?" "+tight+" card(s) have a hole closer than "+MC.tearClear+" mm to the tear line.":""))}
   catch(e){exportBusy(false,"Couldn't build the bundle. Try again.")}};
-$("bxPng").onclick=async()=>{exportBusy(true,"Rendering…");try{const s=BUNDLE.seat-1;const b=cardBuild(s);await offerFile(b.stem+".png",await canvasBlob(b.canvas),"png");exportBusy(false,"")}catch(e){exportBusy(false,"Couldn't render the card.")}};
+$("bxPng").onclick=async()=>{autoArchive();exportBusy(true,"Rendering…");try{const s=BUNDLE.seat-1;const b=cardBuild(s);await offerFile(b.stem+".png",await canvasBlob(b.canvas),"png");exportBusy(false,"")}catch(e){exportBusy(false,"Couldn't render the card.")}};
 $("bxHoles").onclick=async()=>{const s=BUNDLE.seat-1;const b=cardBuild(s);await offerFile(b.stem+".holes.json",JSON.stringify(cardJSON(s,b),null,1),"text")};
 function syncExportPanel(){const sel=$("bxSeat");const n=state.event.people.length;BUNDLE.seat=Math.min(n,Math.max(1,BUNDLE.seat));
   sel.innerHTML=state.event.people.map((p,i)=>'<option value="'+(i+1)+'">'+escapeHtml(seatLabel(i))+'</option>').join("");sel.value=BUNDLE.seat;
